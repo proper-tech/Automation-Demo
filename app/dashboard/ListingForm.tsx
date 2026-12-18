@@ -2,11 +2,24 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Listing } from "@/lib/listings";
-import { buildPostText, DEAL_LABEL, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
+import { buildPostText, DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
+import { useSpeech } from "./useSpeech";
 
 const MAX_IMAGES = 10;
+const DRAFT_KEY = "listing.newDraft";
+const AGENT_KEY = "agent.profile";
+
+const DISTRICTS = ["Баянгол", "Баянзүрх", "Сонгинохайрхан", "Сүхбаатар", "Хан-Уул", "Чингэлтэй", "Налайх", "Багануур", "Багахангай"];
+const COMMON_FEATURES = [
+  "Тавилгатай", "Шинэ засвартай", "Дулаан гараж", "Зогсоолтой", "Тагттай", "Лифттэй",
+  "Хамгаалалттай", "Сургууль ойр", "Цэцэрлэг ойр", "Дэлгүүр ойр", "Нарны гэрэлтэй", "Гэрчилгээтэй",
+];
+const PROPERTY_ICON: Record<Listing["propertyType"], string> = {
+  apartment: "🏢", house: "🏡", land: "🌳", office: "💼", commercial: "🏬",
+};
+const STEPS = ["Зураг", "Үндсэн мэдээлэл", "Тайлбар", "Шалгаад хадгалах"];
 
 type Form = {
   title: string;
@@ -22,15 +35,14 @@ type Form = {
   floor: string;
   yearBuilt: string;
   description: string;
-  features: string;
+  features: string[];
   agentName: string;
   agentPhone: string;
   status: Listing["status"];
 };
 
-const AGENT_KEY = "agent.profile";
 const s = (n: number | null) => (n === null ? "" : String(n));
-const n = (v: string) => {
+const num = (v: string) => {
   const x = Number(v.replace(/[\s,']/g, ""));
   return v.trim() && Number.isFinite(x) ? x : null;
 };
@@ -50,282 +62,568 @@ function toForm(l?: Listing): Form {
     floor: l?.floor ?? "",
     yearBuilt: s(l?.yearBuilt ?? null),
     description: l?.description ?? "",
-    features: (l?.features ?? []).join(", "),
+    features: l?.features ?? [],
     agentName: l?.agentName ?? "",
     agentPhone: l?.agentPhone ?? "",
     status: l?.status ?? "draft",
   };
 }
 
+// "450000000" → "450 сая ₮", so a missing or extra zero is easy to spot.
+function priceInWords(v: string, currency: string) {
+  const n = num(v);
+  if (n === null || n === 0) return "";
+  const sign = currency === "USD" ? "$" : "₮";
+  const round = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
+  if (n >= 1e9) return `${round(n / 1e9)} тэрбум ${sign}`;
+  if (n >= 1e6) return `${round(n / 1e6)} сая ${sign}`;
+  if (n >= 1e3) return `${round(n / 1e3)} мянга ${sign}`;
+  return `${n} ${sign}`;
+}
+
+function autoTitle(f: Form) {
+  const rooms = num(f.rooms);
+  const what = f.propertyType === "apartment" && rooms ? `${rooms} өрөө байр` : PROPERTY_LABEL[f.propertyType];
+  return [f.district, what].filter(Boolean).join(", ");
+}
+
+const usageChanged = () => window.dispatchEvent(new Event("usage-changed"));
+
 export default function ListingForm({ listing }: { listing?: Listing }) {
   const router = useRouter();
+  const [step, setStep] = useState(0);
   const [f, setF] = useState<Form>(() => toForm(listing));
-  const [kept, setKept] = useState<string[]>(listing?.images ?? []);
-  const [files, setFiles] = useState<File[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState("");
+  const [images, setImages] = useState<string[]>(listing?.images ?? []);
+  // enhanced photo name → original, so the agent can undo an enhancement
+  const [originals, setOriginals] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<"" | "upload" | "enhance" | "ai" | "save">("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showMore, setShowMore] = useState(false);
+  const [aiCost, setAiCost] = useState(3);
+  const restored = useRef(false);
+  const speech = useSpeech((text) => setF((x) => ({ ...x, description: (x.description ? x.description + " " : "") + text })));
 
-  // New listings start with the agent's name and phone from last time.
+  // New listing: restore an unfinished draft, or prefill the agent's name and phone.
   useEffect(() => {
-    if (listing) return;
+    if (listing || restored.current) return;
+    restored.current = true;
     try {
-      const saved = JSON.parse(localStorage.getItem(AGENT_KEY) || "null");
-      if (saved) setF((x) => ({ ...x, agentName: saved.agentName ?? "", agentPhone: saved.agentPhone ?? "" }));
+      const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+      if (draft?.f) {
+        setF(draft.f);
+        setImages(draft.images ?? []);
+        setMsg({ ok: true, text: "Өмнө нь эхлүүлсэн зараа үргэлжлүүлж байна." });
+        return;
+      }
+      const agent = JSON.parse(localStorage.getItem(AGENT_KEY) || "null");
+      if (agent) setF((x) => ({ ...x, agentName: agent.agentName ?? "", agentPhone: agent.agentPhone ?? "" }));
     } catch {
       /* ignore */
     }
   }, [listing]);
 
-  const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  // Autosave the new listing so nothing is lost if the page is closed.
+  useEffect(() => {
+    if (listing || !restored.current) return;
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ f, images }));
+    } catch {
+      /* ignore */
+    }
+  }, [f, images, listing]);
 
-  const postText = buildPostText({
-    ...f,
-    price: n(f.price),
-    areaSqm: n(f.areaSqm),
-    rooms: n(f.rooms),
-    bathrooms: n(f.bathrooms),
-    yearBuilt: n(f.yearBuilt),
-    features: f.features.split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
-  });
+  useEffect(() => {
+    fetch("/api/usage")
+      .then((r) => r.json())
+      .then((u) => setAiCost(u.prices?.describe ?? 3))
+      .catch(() => undefined);
+  }, []);
 
   const set =
     (k: keyof Form) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setF((x) => ({ ...x, [k]: e.target.value }));
+  const pick = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+  const toggleFeature = (feat: string) =>
+    setF((x) => ({
+      ...x,
+      features: x.features.includes(feat) ? x.features.filter((y) => y !== feat) : [...x.features, feat],
+    }));
+  const bump = (k: "rooms" | "bathrooms", d: number) =>
+    setF((x) => ({ ...x, [k]: String(Math.max(0, (num(x[k]) ?? 0) + d)) }));
 
-  function addFiles(list: FileList | null) {
-    if (!list) return;
-    const imgs = Array.from(list).filter((x) => x.type.startsWith("image/"));
-    setFiles((prev) => [...prev, ...imgs].slice(0, MAX_IMAGES - kept.length));
-  }
-
-  async function save(nextStatus?: Listing["status"]) {
-    if (!f.title.trim()) {
-      setErr("Гарчиг оруулна уу");
-      return;
-    }
-    setSaving(true);
-    setErr("");
+  async function upload(list: FileList | null) {
+    if (!list?.length) return;
+    const files = Array.from(list).filter((x) => x.type.startsWith("image/")).slice(0, MAX_IMAGES - images.length);
+    if (!files.length) return;
+    setBusy("upload");
+    setMsg(null);
     try {
       const fd = new FormData();
-      Object.entries({ ...f, status: nextStatus ?? f.status }).forEach(([k, v]) => fd.append(k, v));
-      if (listing) fd.append("keepImages", JSON.stringify(kept));
       files.forEach((file) => fd.append("images", file));
+      const res = await fetch("/api/uploads", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setImages((prev) => [...prev, ...data.names].slice(0, MAX_IMAGES));
+    } catch (e) {
+      setMsg({ ok: false, text: `Зураг оруулж чадсангүй: ${(e as Error).message}` });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function enhance(names: string[]) {
+    const todo = names.filter((n) => !originals[n]);
+    if (!todo.length) return;
+    setBusy("enhance");
+    setMsg(null);
+    try {
+      const res = await fetch("/api/ai/enhance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ images: todo, listingId: listing?.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      const map: Record<string, string> = {};
+      data.images.forEach((x: { from: string; to: string }) => (map[x.from] = x.to));
+      setImages((prev) => prev.map((n) => map[n] ?? n));
+      setOriginals((o) => {
+        const next = { ...o };
+        Object.entries(map).forEach(([from, to]) => (next[to] = from));
+        return next;
+      });
+      setMsg({ ok: true, text: `${todo.length} зураг гэрэлтэж, тодорлоо. Таалагдахгүй бол «Буцаах» дарна уу.` });
+    } catch (e) {
+      setMsg({ ok: false, text: `Зураг сайжруулж чадсангүй: ${(e as Error).message}` });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function undoEnhance(name: string) {
+    const orig = originals[name];
+    if (!orig) return;
+    setImages((prev) => prev.map((n) => (n === name ? orig : n)));
+    setOriginals((o) => {
+      const next = { ...o };
+      delete next[name];
+      return next;
+    });
+  }
+
+  const makeCover = (name: string) => setImages((prev) => [name, ...prev.filter((n) => n !== name)]);
+  const removeImage = (name: string) => setImages((prev) => prev.filter((n) => n !== name));
+
+  async function aiWrite() {
+    setBusy("ai");
+    setMsg(null);
+    try {
+      const res = await fetch("/api/ai/describe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...f, features: f.features, images, listingId: listing?.id }),
+      });
+      const data = await res.json();
+      usageChanged();
+      if (!res.ok) throw new Error(data.error);
+      setF((x) => ({
+        ...x,
+        title: x.title.trim() ? x.title : data.draft.title,
+        description: data.draft.description,
+        features: Array.from(new Set([...x.features, ...data.draft.features])),
+      }));
+      setMsg({
+        ok: true,
+        text: data.cacheHit
+          ? "Тайлбар бэлэн боллоо (өмнө бичсэнийг дахин ашигласан тул кредит зарцуулаагүй). Доор уншаад засах боломжтой."
+          : `Тайлбар бэлэн боллоо (${data.credits} кредит). Доор уншаад хүссэнээрээ засаарай.`,
+      });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const missing = [
+    images.length === 0 && "Зураг алга",
+    num(f.price) === null && "Үнэ оруулаагүй",
+    !f.district && "Дүүрэг оруулаагүй",
+    !f.agentPhone && "Утасны дугаар оруулаагүй",
+  ].filter(Boolean) as string[];
+
+  async function save(then: "back" | "post", nextStatus?: Listing["status"]) {
+    setBusy("save");
+    setMsg(null);
+    try {
+      const body = {
+        ...f,
+        title: f.title.trim() || autoTitle(f) || "Шинэ зар",
+        status: nextStatus ?? f.status,
+        images,
+      };
       const res = await fetch(listing ? `/api/listings/${listing.id}` : "/api/listings", {
         method: listing ? "PATCH" : "POST",
-        body: fd,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Алдаа (${res.status})`);
       try {
         localStorage.setItem(AGENT_KEY, JSON.stringify({ agentName: f.agentName, agentPhone: f.agentPhone }));
+        if (!listing) localStorage.removeItem(DRAFT_KEY);
       } catch {
         /* ignore */
       }
-      router.push("/dashboard");
+      router.push(then === "post" ? `/?listing=${data.listing.id}` : "/dashboard");
       router.refresh();
     } catch (e) {
-      setErr((e as Error).message);
-      setSaving(false);
+      setMsg({ ok: false, text: (e as Error).message });
+      setBusy("");
     }
   }
 
-  const total = kept.length + files.length;
+  function startOver() {
+    if (!window.confirm("Энэ зарыг цэвэрлээд шинээр эхлэх үү?")) return;
+    localStorage.removeItem(DRAFT_KEY);
+    setF({ ...toForm(), agentName: f.agentName, agentPhone: f.agentPhone });
+    setImages([]);
+    setOriginals({});
+    setStep(0);
+    setMsg(null);
+  }
+
+  const postPreview = buildPostText({
+    ...f,
+    title: f.title.trim() || autoTitle(f),
+    price: num(f.price),
+    areaSqm: num(f.areaSqm),
+    rooms: num(f.rooms),
+    bathrooms: num(f.bathrooms),
+    yearBuilt: num(f.yearBuilt),
+  });
 
   return (
-    <main className="wrap wide">
+    <main className="wrap wide simple">
       <header className="top">
-        <Link href="/dashboard" className="muted small">
-          ← Самбар руу буцах
+        <Link href="/dashboard" className="muted">
+          ← Миний зарууд руу буцах
         </Link>
-        <h1>{listing ? "Зар засах" : "Шинэ зар"}</h1>
+        <h1>{listing ? "Зар засах" : "Шинэ зар оруулах"}</h1>
       </header>
 
-      <div className="formgrid">
-        <div>
-          <section className="card">
-            <h2>Үндсэн мэдээлэл</h2>
-            <label className="field">
-              Гарчиг *
-              <input type="text" value={f.title} onChange={set("title")} placeholder="Жишээ: Зайсанд 3 өрөө байр" />
+      <ol className="steps">
+        {STEPS.map((label, i) => (
+          <li key={label}>
+            <button className={i === step ? "on" : i < step ? "done" : ""} onClick={() => setStep(i)}>
+              <span className="n">{i < step ? "✓" : i + 1}</span> {label}
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      {msg && <p className={msg.ok ? "note ok-note" : "note err-note"}>{msg.text}</p>}
+
+      {step === 0 && (
+        <section className="card">
+          <h2>1. Байрныхаа зургийг оруулна уу</h2>
+          <p className="hint">
+            Утсаараа авсан зургаа сонгоход болно. Эхний зураг нь Facebook дээр хамгийн түрүүнд харагдана.
+          </p>
+          {images.length < MAX_IMAGES && (
+            <label
+              className="bigdrop"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                upload(e.dataTransfer.files);
+              }}
+            >
+              <span className="bigicon">📷</span>
+              <strong>{busy === "upload" ? "Оруулж байна…" : "Зураг нэмэх"}</strong>
+              <span className="muted">дарж сонгох эсвэл энд чирж оруулах ({images.length}/{MAX_IMAGES})</span>
+              <input type="file" accept="image/*" multiple hidden onChange={(e) => upload(e.target.files)} />
             </label>
-            <div className="cols3">
-              <label className="field">
-                Гүйлгээ
-                <select value={f.dealType} onChange={set("dealType")}>
-                  {Object.entries(DEAL_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Төрөл
-                <select value={f.propertyType} onChange={set("propertyType")}>
-                  {Object.entries(PROPERTY_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Төлөв
-                <select value={f.status} onChange={set("status")}>
-                  {Object.entries(STATUS_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="cols3">
-              <label className="field span2">
-                Үнэ{f.dealType === "rent" ? " (сарын)" : ""}
-                <input type="text" inputMode="numeric" value={f.price} onChange={set("price")} placeholder="350000000" />
-              </label>
-              <label className="field">
-                Валют
-                <select value={f.currency} onChange={set("currency")}>
-                  <option value="MNT">₮ MNT</option>
-                  <option value="USD">$ USD</option>
-                </select>
-              </label>
-            </div>
-          </section>
-
-          <section className="card">
-            <h2>Байршил ба үзүүлэлт</h2>
-            <div className="cols2">
-              <label className="field">
-                Дүүрэг
-                <input type="text" value={f.district} onChange={set("district")} placeholder="Хан-Уул" />
-              </label>
-              <label className="field">
-                Хаяг
-                <input type="text" value={f.address} onChange={set("address")} placeholder="15-р хороо, Зайсан" />
-              </label>
-            </div>
-            <div className="cols3">
-              <label className="field">
-                Талбай (м²)
-                <input type="text" inputMode="decimal" value={f.areaSqm} onChange={set("areaSqm")} />
-              </label>
-              <label className="field">
-                Өрөө
-                <input type="text" inputMode="numeric" value={f.rooms} onChange={set("rooms")} />
-              </label>
-              <label className="field">
-                Угаалгын өрөө
-                <input type="text" inputMode="numeric" value={f.bathrooms} onChange={set("bathrooms")} />
-              </label>
-              <label className="field">
-                Давхар
-                <input type="text" value={f.floor} onChange={set("floor")} placeholder="8/16" />
-              </label>
-              <label className="field">
-                Ашиглалтад орсон он
-                <input type="text" inputMode="numeric" value={f.yearBuilt} onChange={set("yearBuilt")} />
-              </label>
-            </div>
-            <label className="field">
-              Онцлог (таслалаар тусгаарлана)
-              <input
-                type="text"
-                value={f.features}
-                onChange={set("features")}
-                placeholder="Дулаан гараж, Тавилгатай, Сургууль ойр"
-              />
-            </label>
-            <label className="field">
-              Тайлбар
-              <textarea rows={5} value={f.description} onChange={set("description")} />
-            </label>
-          </section>
-
-          <section className="card">
-            <h2>
-              Зураг <span className="count">{total}/{MAX_IMAGES}</span>
-            </h2>
-            <div className="thumbs">
-              {kept.map((name) => (
-                <div className="thumb" key={name}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/uploads/${name}`} alt="" />
-                  <button type="button" onClick={() => setKept((k) => k.filter((x) => x !== name))}>
-                    ×
-                  </button>
-                </div>
-              ))}
-              {previews.map((src, i) => (
-                <div className="thumb" key={src}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" />
-                  <button type="button" onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}>
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-            {total < MAX_IMAGES && (
-              <div
-                className="drop"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  addFiles(e.dataTransfer.files);
-                }}
-              >
-                <label>
-                  Зураг сонгох эсвэл энд чирж оруулах
-                  <input type="file" accept="image/*" multiple hidden onChange={(e) => addFiles(e.target.files)} />
-                </label>
-              </div>
-            )}
-          </section>
-
-          <section className="card">
-            <h2>Агент</h2>
-            <div className="cols2">
-              <label className="field">
-                Нэр
-                <input type="text" value={f.agentName} onChange={set("agentName")} />
-              </label>
-              <label className="field">
-                Утас
-                <input type="text" inputMode="tel" value={f.agentPhone} onChange={set("agentPhone")} />
-              </label>
-            </div>
-          </section>
-        </div>
-
-        <aside className="preview">
-          <section className="card sticky">
-            <h2>Facebook постын урьдчилсан харагдац</h2>
-            <pre className="posttext">{postText}</pre>
-            <p className="muted small">Энэ текстийг таны оруулсан мэдээллээс автоматаар үүсгэнэ.</p>
-            {err && <p className="err">{err}</p>}
-            <div className="row">
-              {f.status === "draft" ? (
-                <>
-                  <button className="ghost" disabled={saving} onClick={() => save()}>
-                    Ноорог хадгалах
-                  </button>
-                  <button className="primary" disabled={saving} onClick={() => save("ready")}>
-                    {saving ? "Хадгалж байна…" : "Хадгалаад бэлэн болгох"}
-                  </button>
-                </>
-              ) : (
-                <button className="primary" disabled={saving} onClick={() => save()}>
-                  {saving ? "Хадгалж байна…" : "Хадгалах"}
+          )}
+          {images.length > 0 && (
+            <>
+              <div className="enhancebar">
+                <button className="big" disabled={!!busy} onClick={() => enhance(images)}>
+                  {busy === "enhance" ? "Сайжруулж байна…" : "✨ Бүх зургийг гэрэлтүүлж тодруулах"}
                 </button>
+                <span className="free">Үнэгүй</span>
+              </div>
+              <ul className="photos">
+                {images.map((name, i) => (
+                  <li key={name}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/uploads/${name}`} alt="" />
+                    {i === 0 && <span className="cover-tag">Нүүр зураг</span>}
+                    {originals[name] && <span className="enh-tag">✨ Сайжруулсан</span>}
+                    <div className="photo-actions">
+                      {i > 0 && <button onClick={() => makeCover(name)}>Нүүр болгох</button>}
+                      {originals[name] ? (
+                        <button onClick={() => undoEnhance(name)}>Буцаах</button>
+                      ) : (
+                        <button disabled={!!busy} onClick={() => enhance([name])}>
+                          ✨ Сайжруулах
+                        </button>
+                      )}
+                      <button className="danger" onClick={() => removeImage(name)}>
+                        Хасах
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+
+      {step === 1 && (
+        <section className="card">
+          <h2>2. Үндсэн мэдээлэл</h2>
+          <p className="hint">Тохирохыг нь дарж сонгоно уу. Мэдэхгүй зүйлээ хоосон орхиж болно.</p>
+
+          <div className="q">Юу хийх вэ?</div>
+          <div className="choices two">
+            {(Object.keys(DEAL_LABEL) as Listing["dealType"][]).map((k) => (
+              <button key={k} className={f.dealType === k ? "choice on" : "choice"} onClick={() => pick("dealType", k)}>
+                {k === "sale" ? "🤝" : "🔑"} {DEAL_LABEL[k]}
+              </button>
+            ))}
+          </div>
+
+          <div className="q">Ямар үл хөдлөх хөрөнгө вэ?</div>
+          <div className="choices">
+            {(Object.keys(PROPERTY_LABEL) as Listing["propertyType"][]).map((k) => (
+              <button key={k} className={f.propertyType === k ? "choice on" : "choice"} onClick={() => pick("propertyType", k)}>
+                {PROPERTY_ICON[k]} {PROPERTY_LABEL[k]}
+              </button>
+            ))}
+          </div>
+
+          <div className="q">Үнэ{f.dealType === "rent" ? " (сард)" : ""}</div>
+          <div className="pricerow">
+            <input
+              type="text"
+              inputMode="numeric"
+              className="bigin"
+              value={f.price}
+              onChange={set("price")}
+              placeholder="Жишээ: 350000000"
+            />
+            <select value={f.currency} onChange={set("currency")} className="bigin cur">
+              <option value="MNT">₮ төгрөг</option>
+              <option value="USD">$ доллар</option>
+            </select>
+          </div>
+          {priceInWords(f.price, f.currency) && (
+            <p className="readback">
+              = <strong>{priceInWords(f.price, f.currency)}</strong>
+            </p>
+          )}
+
+          <div className="cols2">
+            <label className="field">
+              <span className="q">Дүүрэг</span>
+              <input type="text" list="districts" className="bigin" value={f.district} onChange={set("district")} placeholder="Сонгох эсвэл бичих" />
+              <datalist id="districts">
+                {DISTRICTS.map((d) => (
+                  <option key={d} value={d} />
+                ))}
+              </datalist>
+            </label>
+            <label className="field">
+              <span className="q">Талбай (м²)</span>
+              <input type="text" inputMode="decimal" className="bigin" value={f.areaSqm} onChange={set("areaSqm")} placeholder="Жишээ: 72" />
+            </label>
+          </div>
+
+          {f.propertyType !== "land" && (
+            <>
+              <div className="q">Хэдэн өрөө вэ?</div>
+              <div className="stepper">
+                <button onClick={() => bump("rooms", -1)} aria-label="Хасах">−</button>
+                <span>{f.rooms || "0"}</span>
+                <button onClick={() => bump("rooms", 1)} aria-label="Нэмэх">+</button>
+              </div>
+            </>
+          )}
+
+          <div className="q">Онцлог (тохирохыг нь дарна уу)</div>
+          <div className="chips">
+            {Array.from(new Set([...COMMON_FEATURES, ...f.features])).map((feat) => (
+              <button key={feat} className={f.features.includes(feat) ? "chip-btn on" : "chip-btn"} onClick={() => toggleFeature(feat)}>
+                {f.features.includes(feat) ? "✓ " : ""}
+                {feat}
+              </button>
+            ))}
+          </div>
+
+          <button className="link more" onClick={() => setShowMore((v) => !v)}>
+            {showMore ? "▲ Нэмэлт мэдээллийг нуух" : "▼ Нэмэлт мэдээлэл (хаяг, давхар, он…)"}
+          </button>
+          {showMore && (
+            <div className="cols2">
+              <label className="field">
+                <span className="q">Хаяг</span>
+                <input type="text" className="bigin" value={f.address} onChange={set("address")} placeholder="Хороо, байр" />
+              </label>
+              <label className="field">
+                <span className="q">Давхар</span>
+                <input type="text" className="bigin" value={f.floor} onChange={set("floor")} placeholder="Жишээ: 8/16" />
+              </label>
+              <label className="field">
+                <span className="q">Ашиглалтад орсон он</span>
+                <input type="text" inputMode="numeric" className="bigin" value={f.yearBuilt} onChange={set("yearBuilt")} />
+              </label>
+              {f.propertyType !== "land" && (
+                <div className="field">
+                  <span className="q">Угаалгын өрөө</span>
+                  <div className="stepper">
+                    <button onClick={() => bump("bathrooms", -1)} aria-label="Хасах">−</button>
+                    <span>{f.bathrooms || "0"}</span>
+                    <button onClick={() => bump("bathrooms", 1)} aria-label="Нэмэх">+</button>
+                  </div>
+                </div>
               )}
             </div>
+          )}
+
+          <div className="cols2 agentrow">
+            <label className="field">
+              <span className="q">Таны нэр</span>
+              <input type="text" className="bigin" value={f.agentName} onChange={set("agentName")} />
+            </label>
+            <label className="field">
+              <span className="q">Таны утас</span>
+              <input type="text" inputMode="tel" className="bigin" value={f.agentPhone} onChange={set("agentPhone")} />
+            </label>
+          </div>
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="card">
+          <h2>3. Тайлбар</h2>
+          <p className="hint">
+            Бичих шаардлагагүй: доорх товчийг дарвал AI таны оруулсан мэдээлэл, зургаас тайлбар бичиж өгнө. Дараа
+            нь хүссэнээрээ засаж болно.
+          </p>
+          <div className="aibar">
+            <button className="big primary" disabled={!!busy} onClick={aiWrite}>
+              {busy === "ai" ? "AI бичиж байна… (10–20 секунд)" : "✍️ AI-аар тайлбар бичүүлэх"}
+            </button>
+            <span className="cost">≈{aiCost} кредит</span>
+          </div>
+
+          <label className="field">
+            <span className="q">Гарчиг</span>
+            <input type="text" className="bigin" value={f.title} onChange={set("title")} placeholder={autoTitle(f) || "Жишээ: Зайсанд 3 өрөө байр"} />
+          </label>
+          <label className="field">
+            <span className="q">
+              Тайлбар
+              {speech.supported && (
+                <button
+                  type="button"
+                  className={speech.listening ? "mic on" : "mic"}
+                  onClick={speech.listening ? speech.stop : speech.start}
+                >
+                  {speech.listening ? "⏹ Зогсоох" : "🎤 Ярьж оруулах"}
+                </button>
+              )}
+            </span>
+            <textarea rows={8} className="bigin" value={f.description} onChange={set("description")} placeholder="Байрныхаа тухай өөрийнхөөрөө бичих эсвэл ярьж оруулах" />
+          </label>
+          {speech.listening && <p className="hint">🎙 Сонсож байна… ярьж дуусаад «Зогсоох» дарна уу.</p>}
+          {speech.error && <p className="err">{speech.error}</p>}
+        </section>
+      )}
+
+      {step === 3 && (
+        <div className="formgrid">
+          <section className="card">
+            <h2>4. Шалгаад хадгалах</h2>
+            {missing.length > 0 ? (
+              <div className="checklist">
+                <p>
+                  <strong>Дутуу зүйл байна</strong> (хадгалж болно, гэхдээ нэмбэл зар илүү сайн болно):
+                </p>
+                <ul>
+                  {missing.map((m) => (
+                    <li key={m}>⚠️ {m}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="ok">✅ Бүх гол мэдээлэл бүрэн байна.</p>
+            )}
+            <dl className="summary">
+              <dt>Гарчиг</dt>
+              <dd>{f.title.trim() || autoTitle(f) || "—"}</dd>
+              <dt>Үнэ</dt>
+              <dd>{formatPrice(num(f.price), f.currency) || "—"}</dd>
+              <dt>Зураг</dt>
+              <dd>{images.length}</dd>
+              {listing && (
+                <>
+                  <dt>Төлөв</dt>
+                  <dd>
+                    <select value={f.status} onChange={set("status")}>
+                      {Object.entries(STATUS_LABEL).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </dd>
+                </>
+              )}
+            </dl>
+            <div className="savebar">
+              <button className="big primary" disabled={!!busy} onClick={() => save("post", f.status === "draft" ? "ready" : undefined)}>
+                {busy === "save" ? "Хадгалж байна…" : "💾 Хадгалаад Facebook-т пост хийх"}
+              </button>
+              <button className="big ghost" disabled={!!busy} onClick={() => save("back", f.status === "draft" && !listing ? "ready" : undefined)}>
+                Зөвхөн хадгалах
+              </button>
+            </div>
           </section>
-        </aside>
+          <aside className="card">
+            <h2>Facebook дээр ингэж харагдана</h2>
+            <div className="fbpreview">
+              {images[0] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/api/uploads/${images[0]}`} alt="" />
+              )}
+              <pre className="posttext">{postPreview}</pre>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <div className="wizardnav">
+        {step > 0 ? (
+          <button className="big ghost" onClick={() => setStep(step - 1)}>
+            ← Өмнөх
+          </button>
+        ) : (
+          <span />
+        )}
+        {!listing && (
+          <button className="link muted" onClick={startOver}>
+            Шинээр эхлэх
+          </button>
+        )}
+        {step < STEPS.length - 1 && (
+          <button className="big primary" onClick={() => setStep(step + 1)}>
+            Дараах →
+          </button>
+        )}
       </div>
     </main>
   );

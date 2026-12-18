@@ -1,3 +1,4 @@
+import { existingUploads } from "@/lib/ai";
 import {
   checkImages,
   deleteListing,
@@ -17,7 +18,8 @@ export async function GET(_req: Request, { params }: Ctx) {
   return listing ? Response.json({ listing }) : notFound();
 }
 
-// PATCH application/json: any listing fields, e.g. { "status": "posted" } from the Facebook automation.
+// PATCH application/json: any listing fields, e.g. { "status": "posted" } from the Facebook automation,
+//   and optionally images: [upload names] to replace the photo list.
 // PATCH multipart/form-data: fields + keepImages (JSON array of existing file names to keep) + images[] (new files).
 export async function PATCH(req: Request, { params }: Ctx) {
   try {
@@ -29,6 +31,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     let images: string[] | undefined;
     if (req.headers.get("content-type")?.includes("application/json")) {
       fields = await req.json();
+      // Full photo list as upload names (order = order on Facebook).
+      if (Array.isArray(fields.images)) images = (await existingUploads(fields.images)).slice(0, MAX_IMAGES);
     } else {
       const form = await req.formData();
       fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
