@@ -113,6 +113,10 @@ export async function currentAgent(): Promise<Agent | null> {
   return (await readJson<Agent[]>("agents.json", [])).find((a) => a.id === s.agentId) ?? null;
 }
 
+export async function verifyPassword(agent: Agent, password: unknown) {
+  return typeof password === "string" && checkPassword(password, agent.passwordHash);
+}
+
 export async function getAgent(id: string) {
   return (await readJson<Agent[]>("agents.json", [])).find((a) => a.id === id) ?? null;
 }

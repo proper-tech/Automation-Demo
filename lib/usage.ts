@@ -132,3 +132,11 @@ export function cacheSet(key: string, value: unknown) {
     await writeJson(CACHE_FILE, cache);
   });
 }
+
+// Account deletion: drop this agent's AI usage rows.
+export function deleteUsageOf(agentId: string) {
+  return locked(async () => {
+    const rows = await readJson<UsageRow[]>(LEDGER_FILE, []);
+    await writeJson(LEDGER_FILE, rows.filter((r) => r.agentId !== agentId));
+  });
+}

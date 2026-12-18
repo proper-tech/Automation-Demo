@@ -260,3 +260,17 @@ export function claimUnowned(ownerId: string) {
     if (changed) await writeAll(list);
   });
 }
+
+// Account deletion: remove every listing of this agent and its photos.
+export function deleteListingsOf(ownerId: string) {
+  return locked(async () => {
+    const list = await readAll();
+    const mine = list.filter((l) => l.ownerId === ownerId);
+    if (mine.length === 0) return 0;
+    await writeAll(list.filter((l) => l.ownerId !== ownerId));
+    await Promise.all(
+      mine.flatMap((l) => l.images).map((f) => fs.rm(path.join(UPLOAD_DIR, f), { force: true })),
+    );
+    return mine.length;
+  });
+}

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAgent } from "../AgentContext";
+import DeleteAccount from "./DeleteAccount";
 
 export default function SettingsPage() {
   const agent = useAgent();
@@ -46,6 +47,11 @@ export default function SettingsPage() {
         <label className="field"><span>Шинэ нууц үг</span><input type="password" autoComplete="new-password" minLength={8} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required /></label>
         <div className="modal-actions span-all"><button className="btn ghost" disabled={busy}>Нууц үг солих</button></div>
       </form>
+      <DeleteAccount />
+      <p className="muted small center">
+        <a href="/privacy" target="_blank">Нууцлалын бодлого</a> · <a href="/terms" target="_blank">Үйлчилгээний нөхцөл</a> ·{" "}
+        <a href="/data-deletion" target="_blank">Өгөгдөл устгах</a>
+      </p>
     </div>
   );
 }

@@ -119,3 +119,9 @@ lib/graph.ts                # Graph API helper-ууд
 - `/dashboard/usage` хуудсанд үлдэгдэл, юунд зарцуулсныг харуулна.
 
 API: `POST /api/uploads`, `POST /api/ai/enhance`, `POST /api/ai/describe`, `GET /api/usage`.
+
+## Meta App Review
+
+Нийтэд нээлттэй хуудсууд: `/` (танилцуулга), `/privacy`, `/terms`, `/data-deletion` (`?lang=en` англиар).
+Meta-гийн өгөгдөл устгах callback: `POST /api/facebook/data-deletion`. Агент **Тохиргоо → Бүртгэл устгах**-аар бүх өгөгдлөө устгана.
+Илгээх алхмууд, эрх тус бүрийн тайлбар, screencast-ийн скрипт: [docs/meta-app-review.md](docs/meta-app-review.md).
