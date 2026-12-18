@@ -74,3 +74,25 @@ lib/graph.ts                # Graph API helper-ууд
 - Graph API руу токеныг URL-д биш, `Authorization` header-ээр дамжуулдаг.
 - Нийтэд байршуулах (Vercel г.м.) бол нэвтрэх хамгаалалт нэмэхийг зөвлөж байна.
 # Automation-Demo
+
+## Агентын самбар (`/dashboard`)
+
+Агентууд зараа (үнэ, байршил, талбай, өрөө, зураг, холбоо барих) оруулж удирдах хэсэг.
+
+- **Ноорог → Бэлэн → Пост хийсэн → Зарагдсан** гэсэн төлөвтэй.
+- Маягт бөглөх үед Facebook постын текст баруун талд шууд үүснэ (загвараар, AI зардалгүй).
+- **Facebook-т пост хийх** дарахад постлогч хуудас (`/?listing=<id>`) текст, зургаар бөглөгдөж нээгдэнэ. Нийтэлсний дараа зар автоматаар «Пост хийсэн» болно.
+- Өгөгдөл `data/listings.json`, зургууд `data/uploads/` дотор хадгалагдана (git-д орохгүй). Олон сервер дээр ажиллуулах бол өгөгдлийн сан руу шилжүүлнэ.
+
+### Facebook автоматжуулалтад зориулсан API
+
+| Хүсэлт | Үр дүн |
+| --- | --- |
+| `GET /api/listings?status=ready` | Пост хийхэд бэлэн заруудын жагсаалт `{ listings: [...] }` |
+| `GET /api/listings/{id}` | Нэг зарын бүх талбар |
+| `GET /api/listings/{id}/post` | Бэлэн пост: `{ id, status, message, images: [зургийн URL] }` |
+| `PATCH /api/listings/{id}` JSON `{ "status": "posted" }` | Пост хийснээ тэмдэглэх |
+| `POST /api/listings` | Шинэ зар (JSON эсвэл multipart + `images`) |
+| `DELETE /api/listings/{id}` | Зар устгах |
+
+`status`: `draft`, `ready`, `posted`, `sold`. `dealType`: `sale`, `rent`. `propertyType`: `apartment`, `house`, `land`, `office`, `commercial`.

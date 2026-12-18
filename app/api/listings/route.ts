@@ -1,0 +1,47 @@
+import {
+  checkImages,
+  createListing,
+  listListings,
+  MAX_IMAGES,
+  sanitize,
+  saveImages,
+} from "@/lib/listings";
+
+// GET /api/listings?status=ready&q=...  → { listings: Listing[] }
+// The Facebook automation can poll ?status=ready to pick up listings agents have finished.
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const listings = await listListings({
+    status: url.searchParams.get("status") ?? undefined,
+    q: url.searchParams.get("q") ?? undefined,
+  });
+  return Response.json({ listings });
+}
+
+// POST multipart/form-data: listing fields + images[] (files)
+// or application/json: listing fields only.
+export async function POST(req: Request) {
+  try {
+    let fields: Record<string, unknown>;
+    let files: File[] = [];
+    if (req.headers.get("content-type")?.includes("application/json")) {
+      fields = await req.json();
+    } else {
+      const form = await req.formData();
+      fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
+      files = form.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
+    }
+    const input = sanitize(fields);
+    if (!input.title) return Response.json({ error: "Гарчиг оруулна уу" }, { status: 400 });
+    if (files.length > MAX_IMAGES) {
+      return Response.json({ error: `Хамгийн ихдээ ${MAX_IMAGES} зураг` }, { status: 400 });
+    }
+    const bad = checkImages(files);
+    if (bad) return Response.json({ error: bad }, { status: 400 });
+
+    const listing = await createListing(input, await saveImages(files));
+    return Response.json({ listing }, { status: 201 });
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 500 });
+  }
+}
