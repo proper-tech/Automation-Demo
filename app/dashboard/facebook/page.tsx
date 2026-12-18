@@ -410,6 +410,11 @@ export default function Home() {
             <a className="fb-btn" href="/api/auth/login">
               Facebook-ээр нэвтрэх
             </a>
+            <p className="muted small">
+              Таны удирддаг Page-үүдийн жагсаалтыг харах, таны сонгосон Page дээр пост хийх, хуваарьт постыг харах
+              эрх асууна. Токен зөвхөн энэ хөтөч дээр хадгалагдана, бид серверт хадгалдаггүй.{" "}
+              <a href="/privacy" target="_blank">Нууцлалын бодлого</a>
+            </p>
           </>
         ) : (
           config && (

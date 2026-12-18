@@ -104,6 +104,12 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
             </>
           )}
         </p>
+        <p className="auth-legal">
+          {mode === "signup" && <>Бүртгүүлснээр та нөхцөлийг зөвшөөрнө.<br /></>}
+          <Link href="/privacy">Нууцлалын бодлого</Link>
+          <Link href="/terms">Үйлчилгээний нөхцөл</Link>
+          <Link href="/data-deletion">Өгөгдөл устгах</Link>
+        </p>
       </form>
     </main>
   );

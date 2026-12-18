@@ -175,3 +175,14 @@ export function deleteViewing(ownerId: string, id: string) {
     return true;
   });
 }
+
+// Account deletion: remove all clients and viewings of this agent.
+export async function deleteCrmOf(ownerId: string) {
+  for (const file of [CLIENTS, VIEWINGS]) {
+    await update<{ ownerId: string }, void>(file, (rows) => {
+      const keep = rows.filter((r) => r.ownerId !== ownerId);
+      rows.length = 0;
+      rows.push(...keep);
+    });
+  }
+}

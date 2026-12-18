@@ -1,4 +1,5 @@
-import { AuthError, publicAgent, requireAgent, updateProfile } from "@/lib/session";
+import { AuthError, endSession, publicAgent, requireAgent, updateProfile, verifyPassword } from "@/lib/session";
+import { deleteAgentAccount } from "@/lib/deletion";
 
 // GET → the logged-in agent's profile
 export async function GET() {
@@ -18,4 +19,17 @@ export async function PATCH(req: Request) {
     if (e instanceof AuthError) return Response.json({ error: e.message }, { status: 400 });
     throw e;
   }
+}
+
+// DELETE { password } → permanently delete the agent's account and all their data.
+export async function DELETE(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
+  const body = await req.json().catch(() => ({}));
+  if (!(await verifyPassword(agent, body.password))) {
+    return Response.json({ error: "Нууц үг буруу байна" }, { status: 400 });
+  }
+  await deleteAgentAccount(agent.id);
+  await endSession();
+  return Response.json({ ok: true });
 }

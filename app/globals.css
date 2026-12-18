@@ -593,3 +593,31 @@ input:disabled { opacity: .6; }
 .pub-agent { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 24px; border-top: 1px solid var(--line); background: var(--bg); }
 .pub-agent div { display: flex; flex-direction: column; }
 .big-call { font-size: 17px; padding: 12px 20px; border-radius: 10px; }
+
+/* Public legal pages (Privacy, Terms, Data deletion) and landing page */
+.legal { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px 40px; }
+.legal-head { width: 100%; max-width: 820px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.legal-brand { font-weight: 800; font-size: 18px; color: var(--text); text-decoration: none; }
+.legal-lang { display: flex; gap: 4px; }
+.legal-lang a { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); text-decoration: none; color: var(--muted); font-size: 14px; }
+.legal-lang a.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.legal-body { width: 100%; max-width: 820px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 32px; line-height: 1.6; }
+.legal-body h1 { margin: 0 0 4px; font-size: 28px; }
+.legal-body h2 { font-size: 19px; margin: 28px 0 8px; }
+.legal-body ul { padding-left: 22px; }
+.legal-body li { margin: 4px 0; }
+.legal-body table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 15px; }
+.legal-body th, .legal-body td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.legal-body hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0 12px; }
+.legal-foot { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin-top: 24px; font-size: 14px; }
+.legal-foot a { color: var(--muted); }
+.legal-status { padding: 14px 18px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-soft); margin: 16px 0; }
+.landing-hero { width: 100%; max-width: 820px; background: linear-gradient(160deg, #0f172a, #1e3a8a); color: #e2e8f0; border-radius: 16px; padding: 40px 32px; }
+.landing-hero h1 { color: #fff; font-size: 32px; line-height: 1.25; margin: 0 0 12px; }
+.landing-hero p { margin: 0 0 20px; max-width: 600px; }
+.landing-hero .btn { margin-right: 10px; }
+.landing-grid { width: 100%; max-width: 820px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
+.landing-grid .card h2 { font-size: 16px; }
+.auth-legal { text-align: center; font-size: 13px; margin-top: 12px; }
+.auth-legal a { color: var(--muted); margin: 0 6px; }
+@media (max-width: 640px) { .legal-body { padding: 20px; } .landing-hero { padding: 28px 20px; } .landing-hero h1 { font-size: 26px; } }
