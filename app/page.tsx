@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import GroupShare from "./GroupShare";
 
 type Page = {
@@ -379,9 +378,6 @@ export default function Home() {
       <header className="top">
         <h1>FB Page Poster</h1>
         <p className="muted">Facebook хуудас руу пост болон хуваарьт пост хийх хэрэгсэл</p>
-        <Link href="/dashboard" className="small">
-          ← Агентын самбар
-        </Link>
       </header>
 
       {fromListing && (

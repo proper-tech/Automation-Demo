@@ -1,3 +1,4 @@
+import { existingUploads } from "@/lib/ai";
 import {
   checkImages,
   createListing,
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
 }
 
 // POST multipart/form-data: listing fields + images[] (files)
-// or application/json: listing fields only.
+// or application/json: listing fields + images (names returned by POST /api/uploads).
 export async function POST(req: Request) {
   try {
     let fields: Record<string, unknown>;
@@ -39,7 +40,8 @@ export async function POST(req: Request) {
     const bad = checkImages(files);
     if (bad) return Response.json({ error: bad }, { status: 400 });
 
-    const listing = await createListing(input, await saveImages(files));
+    const uploaded = await existingUploads(fields.images);
+    const listing = await createListing(input, [...uploaded, ...(await saveImages(files))].slice(0, MAX_IMAGES));
     return Response.json({ listing }, { status: 201 });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

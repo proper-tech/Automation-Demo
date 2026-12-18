@@ -1,0 +1,20 @@
+import { existingUploads } from "@/lib/ai";
+import { enhancePhoto } from "@/lib/enhance";
+
+export const maxDuration = 60;
+
+// POST { images: string[], listingId? } → { images: [{ from, to }] }
+// Free: runs locally, no AI provider involved.
+export async function POST(req: Request) {
+  try {
+    const body = await req.json();
+    const names = await existingUploads(body.images);
+    if (names.length === 0) return Response.json({ error: "Зураг олдсонгүй" }, { status: 400 });
+    const listingId = typeof body.listingId === "string" ? body.listingId : null;
+    const images = [];
+    for (const from of names.slice(0, 10)) images.push({ from, to: await enhancePhoto(from, listingId) });
+    return Response.json({ images });
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 500 });
+  }
+}
