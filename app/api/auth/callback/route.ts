@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // through a short-lived httpOnly cookie (never through the URL).
 export async function GET(req: NextRequest) {
   const fail = (reason: string) => {
-    const res = NextResponse.redirect(new URL(`/?auth_error=${reason}`, req.url));
+    const res = NextResponse.redirect(new URL(`/dashboard/facebook?auth_error=${reason}`, req.url));
     res.cookies.delete(STATE_COOKIE);
     return res;
   };
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
       /* keep the short-lived token if the upgrade fails */
     }
 
-    const res = NextResponse.redirect(new URL("/?auth=ok", req.url));
+    const res = NextResponse.redirect(new URL("/dashboard/facebook?auth=ok", req.url));
     res.cookies.delete(STATE_COOKIE);
     res.cookies.set(HANDOFF_COOKIE, JSON.stringify({ token, expiresIn }), {
       httpOnly: true,

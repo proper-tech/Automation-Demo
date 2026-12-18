@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Listing } from "@/lib/listings";
 import { buildPostText, DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
+import { useAgent } from "../AgentContext";
 import { useSpeech } from "./useSpeech";
 
 const MAX_IMAGES = 10;
 const DRAFT_KEY = "listing.newDraft";
-const AGENT_KEY = "agent.profile";
 
 const DISTRICTS = ["Баянгол", "Баянзүрх", "Сонгинохайрхан", "Сүхбаатар", "Хан-Уул", "Чингэлтэй", "Налайх", "Багануур", "Багахангай"];
 const COMMON_FEATURES = [
@@ -91,6 +91,7 @@ const usageChanged = () => window.dispatchEvent(new Event("usage-changed"));
 
 export default function ListingForm({ listing }: { listing?: Listing }) {
   const router = useRouter();
+  const agent = useAgent();
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Form>(() => toForm(listing));
   const [images, setImages] = useState<string[]>(listing?.images ?? []);
@@ -103,7 +104,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
   const restored = useRef(false);
   const speech = useSpeech((text) => setF((x) => ({ ...x, description: (x.description ? x.description + " " : "") + text })));
 
-  // New listing: restore an unfinished draft, or prefill the agent's name and phone.
+  // New listing: restore an unfinished draft.
   useEffect(() => {
     if (listing || restored.current) return;
     restored.current = true;
@@ -113,10 +114,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
         setF(draft.f);
         setImages(draft.images ?? []);
         setMsg({ ok: true, text: "Өмнө нь эхлүүлсэн зараа үргэлжлүүлж байна." });
-        return;
       }
-      const agent = JSON.parse(localStorage.getItem(AGENT_KEY) || "null");
-      if (agent) setF((x) => ({ ...x, agentName: agent.agentName ?? "", agentPhone: agent.agentPhone ?? "" }));
     } catch {
       /* ignore */
     }
@@ -250,7 +248,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
     images.length === 0 && "Зураг алга",
     num(f.price) === null && "Үнэ оруулаагүй",
     !f.district && "Дүүрэг оруулаагүй",
-    !f.agentPhone && "Утасны дугаар оруулаагүй",
+    !agent?.phone && "Таны утасны дугаар профайлд алга (Тохиргоо хэсэгт нэмнэ үү)",
   ].filter(Boolean) as string[];
 
   async function save(then: "back" | "post", nextStatus?: Listing["status"]) {
@@ -271,12 +269,11 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Алдаа (${res.status})`);
       try {
-        localStorage.setItem(AGENT_KEY, JSON.stringify({ agentName: f.agentName, agentPhone: f.agentPhone }));
         if (!listing) localStorage.removeItem(DRAFT_KEY);
       } catch {
         /* ignore */
       }
-      router.push(then === "post" ? `/?listing=${data.listing.id}` : "/dashboard");
+      router.push(then === "post" ? `/dashboard/facebook?listing=${data.listing.id}` : "/dashboard/listings");
       router.refresh();
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -287,7 +284,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
   function startOver() {
     if (!window.confirm("Энэ зарыг цэвэрлээд шинээр эхлэх үү?")) return;
     localStorage.removeItem(DRAFT_KEY);
-    setF({ ...toForm(), agentName: f.agentName, agentPhone: f.agentPhone });
+    setF(toForm());
     setImages([]);
     setOriginals({});
     setStep(0);
@@ -302,15 +299,19 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
     rooms: num(f.rooms),
     bathrooms: num(f.bathrooms),
     yearBuilt: num(f.yearBuilt),
+    agentName: agent?.name ?? f.agentName,
+    agentPhone: agent?.phone ?? f.agentPhone,
   });
 
   return (
-    <main className="wrap wide simple">
-      <header className="top">
-        <Link href="/dashboard" className="muted">
-          ← Миний зарууд руу буцах
-        </Link>
-        <h1>{listing ? "Зар засах" : "Шинэ зар оруулах"}</h1>
+    <div className="page simple">
+      <header className="page-head">
+        <div>
+          <Link href="/dashboard/listings" className="muted small">
+            ← Миний зарууд
+          </Link>
+          <h1>{listing ? "Зар засах" : "Шинэ зар оруулах"}</h1>
+        </div>
       </header>
 
       <ol className="steps">
@@ -493,16 +494,6 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
             </div>
           )}
 
-          <div className="cols2 agentrow">
-            <label className="field">
-              <span className="q">Таны нэр</span>
-              <input type="text" className="bigin" value={f.agentName} onChange={set("agentName")} />
-            </label>
-            <label className="field">
-              <span className="q">Таны утас</span>
-              <input type="text" inputMode="tel" className="bigin" value={f.agentPhone} onChange={set("agentPhone")} />
-            </label>
-          </div>
         </section>
       )}
 
@@ -625,6 +616,6 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
           </button>
         )}
       </div>
-    </main>
+    </div>
   );
 }

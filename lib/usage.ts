@@ -24,6 +24,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 
 export type UsageRow = {
   id: string;
+  agentId: string;
   at: string;
   feature: Feature;
   model: string;
@@ -64,8 +65,9 @@ export function creditsFor(costUsd: number) {
   return costUsd <= 0 ? 0 : Math.max(1, Math.ceil(costUsd / CREDIT_USD - 1e-9));
 }
 
-export async function getUsage() {
-  const rows = await readJson<UsageRow[]>(LEDGER_FILE, []);
+// Each agent has their own monthly allowance.
+export async function getUsage(agentId: string) {
+  const rows = (await readJson<UsageRow[]>(LEDGER_FILE, [])).filter((r) => r.agentId === agentId);
   const month = monthKey();
   const thisMonth = rows.filter((r) => r.at.startsWith(month));
   const used = thisMonth.reduce((s, r) => s + r.credits, 0);
@@ -91,8 +93,8 @@ export async function getUsage() {
 export class NoCreditsError extends Error {}
 
 // Refuse a job before it runs if its estimate does not fit in what is left this month.
-export async function assertCredits(estimate: number) {
-  const { remaining } = await getUsage();
+export async function assertCredits(agentId: string, estimate: number) {
+  const { remaining } = await getUsage(agentId);
   if (estimate > remaining) {
     throw new NoCreditsError(
       `Энэ сарын кредит хүрэлцэхгүй байна (үлдсэн ${remaining}, шаардлагатай ≈${estimate}). Дараа сард шинэчлэгдэнэ.`,

@@ -77,7 +77,7 @@ async function photoBlocks(names: string[]): Promise<Anthropic.Beta.BetaImageBlo
   return out;
 }
 
-export async function writeDescription(listing: ListingInput, images: string[], listingId: string | null) {
+export async function writeDescription(agentId: string, listing: ListingInput, images: string[], listingId: string | null) {
   const facts = factsText(listing);
   const photos = images.filter(isUploadName).slice(0, MAX_PHOTOS);
   const key = cacheKey(["describe-v1", TEXT_MODEL, facts, photos]);
@@ -85,13 +85,14 @@ export async function writeDescription(listing: ListingInput, images: string[], 
   const cached = await cacheGet<Draft>(key);
   if (cached) {
     await recordUsage({
+      agentId,
       feature: "describe", model: TEXT_MODEL, inputTokens: 0, outputTokens: 0,
       costUsd: 0, credits: 0, cacheHit: true, listingId,
     });
     return { draft: cached, credits: 0, cacheHit: true };
   }
 
-  await assertCredits(DESCRIBE_ESTIMATE);
+  await assertCredits(agentId, DESCRIBE_ESTIMATE);
 
   const client = new Anthropic();
   let response: Anthropic.Beta.BetaMessage;
@@ -126,6 +127,7 @@ export async function writeDescription(listing: ListingInput, images: string[], 
   const costUsd = (inputTokens * inPrice + u.output_tokens * outPrice) / 1_000_000;
   const credits = creditsFor(costUsd);
   await recordUsage({
+    agentId,
     feature: "describe", model: response.model, inputTokens, outputTokens: u.output_tokens,
     costUsd: Number(costUsd.toFixed(5)), credits, cacheHit: false, listingId,
   });

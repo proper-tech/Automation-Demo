@@ -1,173 +1,242 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import type { Listing, Status } from "@/lib/listings";
-import { DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
+import { useEffect, useState } from "react";
+import type { Listing } from "@/lib/listings";
+import { STAGE_LABEL } from "@/lib/crmLabels";
+import { moneyShort, timeOf, dateTime } from "@/lib/format";
+import { STATUS_LABEL, formatPrice } from "@/lib/postText";
+import { Icon } from "./Icon";
 
-const FILTERS: { key: Status | "all"; label: string }[] = [
-  { key: "all", label: "Бүгд" },
-  { key: "draft", label: "Ноорог" },
-  { key: "ready", label: "Бэлэн" },
-  { key: "posted", label: "Пост хийсэн" },
-  { key: "sold", label: "Зарагдсан" },
-];
+type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; clientId: string; clientName: string; clientPhone: string };
+type Overview = {
+  agent: { name: string };
+  counts: Record<"draft" | "ready" | "posted" | "sold" | "activeListings" | "openClients" | "newClientsWeek" | "viewingsWeek", number>;
+  money: { commissionMonth: number; commissionYear: number; dealsYear: number; pipelineValue: number };
+  today: {
+    viewings: ViewingRow[];
+    followUps: { id: string; name: string; phone: string; stage: keyof typeof STAGE_LABEL; nextFollowUp: string; overdue: boolean }[];
+    drafts: { id: string; title: string }[];
+  };
+  upcoming: ViewingRow[];
+  recentListings: Listing[];
+};
 
-export default function Dashboard() {
-  const [all, setAll] = useState<Listing[]>([]);
-  const [filter, setFilter] = useState<Status | "all">("all");
-  const [q, setQ] = useState("");
-  const [loading, setLoading] = useState(true);
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Өглөөний мэнд" : h < 18 ? "Өдрийн мэнд" : "Оройн мэнд";
+}
+
+export default function OverviewPage() {
+  const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/listings", { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `Алдаа (${res.status})`);
-      setAll(data.listings);
-      setErr("");
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    fetch(`/api/overview?tz=${new Date().getTimezoneOffset()}`, { cache: "no-store" })
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        setO(d);
+      })
+      .catch((e) => setErr((e as Error).message));
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function setStatus(l: Listing, status: Status) {
-    setAll((list) => list.map((x) => (x.id === l.id ? { ...x, status } : x)));
-    const res = await fetch(`/api/listings/${l.id}`, {
+  async function markDone(id: string) {
+    await fetch(`/api/viewings/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status: "done" }),
     });
-    if (!res.ok) setErr("Төлөв солиход алдаа гарлаа");
-    load();
+    setO((x) => x && { ...x, today: { ...x.today, viewings: x.today.viewings.filter((v) => v.id !== id) } });
   }
 
-  async function remove(l: Listing) {
-    if (!window.confirm(`"${l.title}" зарыг устгах уу?`)) return;
-    await fetch(`/api/listings/${l.id}`, { method: "DELETE" });
-    load();
-  }
+  if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
+  if (!o) return <div className="page"><p className="muted">Ачаалж байна…</p></div>;
 
-  const counts = Object.fromEntries(
-    FILTERS.map((f) => [f.key, f.key === "all" ? all.length : all.filter((l) => l.status === f.key).length]),
-  );
-  const needle = q.trim().toLowerCase();
-  const shown = all.filter(
-    (l) =>
-      (filter === "all" || l.status === filter) &&
-      (!needle ||
-        [l.title, l.district, l.address, l.agentName].some((s) => s.toLowerCase().includes(needle))),
-  );
+  const firstName = o.agent.name.split(/\s+/)[0];
+  const todayCount = o.today.viewings.length + o.today.followUps.length;
+  const empty = o.counts.activeListings + o.counts.draft + o.counts.sold === 0 && o.counts.openClients === 0;
 
   return (
-    <main className="wrap wide">
-      <header className="top dash-top">
+    <div className="page">
+      <header className="page-head">
         <div>
-          <h1>Агентын самбар</h1>
-          <p className="muted">Зараа оруулж, удирдаад Facebook пост руу шууд илгээнэ.</p>
+          <h1>
+            {greeting()}, {firstName}
+          </h1>
+          <p className="muted">
+            {todayCount > 0 ? `Өнөөдөр танд ${todayCount} хийх зүйл байна.` : "Өнөөдөр яаралтай хийх зүйл алга."}
+          </p>
         </div>
-        <Link href="/dashboard/new" className="btn primary">
-          + Шинэ зар
-        </Link>
+        <div className="head-actions">
+          <Link href="/dashboard/clients?new=1" className="btn ghost">
+            <Icon name="users" /> Үйлчлүүлэгч нэмэх
+          </Link>
+          <Link href="/dashboard/listings/new" className="btn primary">
+            <Icon name="plus" /> Шинэ зар
+          </Link>
+        </div>
       </header>
 
-      <section className="stats">
-        {FILTERS.slice(1).map((f) => (
-          <div key={f.key} className={`stat s-${f.key}`}>
-            <span className="muted small">{STATUS_LABEL[f.key as Status]}</span>
-            <strong>{counts[f.key]}</strong>
-          </div>
-        ))}
+      {empty && (
+        <section className="card welcome">
+          <h2>Тавтай морил! Эхлэхдээ эдгээрийг хийгээрэй:</h2>
+          <ol className="startlist">
+            <li>
+              <Link href="/dashboard/listings/new">Эхний зараа оруулах</Link>: зураг, үнэ, байршил. AI тайлбарыг нь бичиж өгнө.
+            </li>
+            <li>
+              <Link href="/dashboard/facebook">Facebook хуудсаа холбох</Link>: нэг удаа нэвтэрнэ.
+            </li>
+            <li>
+              <Link href="/dashboard/clients?new=1">Үйлчлүүлэгчдээ бүртгэх</Link>: хэзээ залгахаа сануулна, тохирох байрыг санал болгоно.
+            </li>
+          </ol>
+        </section>
+      )}
+
+      <section className="kpis">
+        <Link href="/dashboard/listings" className="kpi">
+          <span className="kpi-label">Идэвхтэй зар</span>
+          <strong>{o.counts.activeListings}</strong>
+          <span className="kpi-sub">{o.counts.draft} ноорог · {o.counts.posted} нийтэлсэн</span>
+        </Link>
+        <Link href="/dashboard/clients" className="kpi">
+          <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
+          <strong>{o.counts.openClients}</strong>
+          <span className="kpi-sub">Энэ долоо хоногт +{o.counts.newClientsWeek}</span>
+        </Link>
+        <Link href="/dashboard/viewings" className="kpi">
+          <span className="kpi-label">Үзлэг (7 хоногт)</span>
+          <strong>{o.counts.viewingsWeek}</strong>
+          <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
+        </Link>
+        <div className="kpi accent">
+          <span className="kpi-label">Энэ сарын шимтгэл</span>
+          <strong>{moneyShort(o.money.commissionMonth)}</strong>
+          <span className="kpi-sub">
+            Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ
+          </span>
+        </div>
       </section>
 
-      <div className="toolbar">
-        <div className="tabs">
-          {FILTERS.map((f) => (
-            <button key={f.key} className={filter === f.key ? "tab on" : "tab"} onClick={() => setFilter(f.key)}>
-              {f.label} <span className="muted">{counts[f.key]}</span>
-            </button>
-          ))}
-        </div>
-        <input type="text" placeholder="Хайх: гарчиг, дүүрэг, агент…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="grid2">
+        <section className="card">
+          <div className="card-head">
+            <h2>Өнөөдөр</h2>
+          </div>
+          {todayCount === 0 && o.today.drafts.length === 0 ? (
+            <p className="empty-line">Өнөөдөр товлосон үзлэг, залгах үйлчлүүлэгч алга.</p>
+          ) : (
+            <ul className="agenda">
+              {o.today.viewings.map((v) => (
+                <li key={v.id}>
+                  <span className="agenda-time">{timeOf(v.at)}</span>
+                  <span className="agenda-icon blue"><Icon name="calendar" /></span>
+                  <div className="agenda-body">
+                    <strong>Үзлэг: {v.listingTitle}</strong>
+                    {v.clientName && (
+                      <span className="muted">
+                        {v.clientName}
+                        {v.clientPhone && <> · <a href={`tel:${v.clientPhone}`}>{v.clientPhone}</a></>}
+                      </span>
+                    )}
+                  </div>
+                  <button className="btn-sm" onClick={() => markDone(v.id)}>
+                    <Icon name="check" size={14} /> Болсон
+                  </button>
+                </li>
+              ))}
+              {o.today.followUps.map((c) => (
+                <li key={c.id}>
+                  <span className={c.overdue ? "agenda-time late" : "agenda-time"}>{c.overdue ? "Хоцорсон" : timeOf(c.nextFollowUp)}</span>
+                  <span className="agenda-icon green"><Icon name="phone" /></span>
+                  <div className="agenda-body">
+                    <strong>
+                      <Link href={`/dashboard/clients/${c.id}`}>{c.name}</Link>-д залгах
+                    </strong>
+                    <span className="muted">{STAGE_LABEL[c.stage]}</span>
+                  </div>
+                  {c.phone && (
+                    <a className="btn-sm" href={`tel:${c.phone}`}>
+                      <Icon name="phone" size={14} /> {c.phone}
+                    </a>
+                  )}
+                </li>
+              ))}
+              {o.today.drafts.map((d) => (
+                <li key={d.id}>
+                  <span className="agenda-time">—</span>
+                  <span className="agenda-icon amber"><Icon name="edit" /></span>
+                  <div className="agenda-body">
+                    <strong>Ноорог зараа дуусгах</strong>
+                    <span className="muted">{d.title}</span>
+                  </div>
+                  <Link className="btn-sm" href={`/dashboard/listings/${d.id}`}>Үргэлжлүүлэх</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-head">
+            <h2>Ойрын үзлэгүүд</h2>
+            <Link href="/dashboard/viewings" className="muted small">Бүгдийг харах →</Link>
+          </div>
+          {o.upcoming.length === 0 ? (
+            <p className="empty-line">
+              Ойрын 7 хоногт товлосон үзлэг алга. <Link href="/dashboard/viewings?new=1">Үзлэг товлох</Link>
+            </p>
+          ) : (
+            <ul className="agenda">
+              {o.upcoming.map((v) => (
+                <li key={v.id}>
+                  <span className="agenda-time wide">{dateTime(v.at)}</span>
+                  <div className="agenda-body">
+                    <strong>{v.listingTitle}</strong>
+                    {v.clientName && <span className="muted">{v.clientName}</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="pipeline-note">
+            <Icon name="money" />
+            <span>
+              Зарж буй байруудын нийт үнэ: <strong>{moneyShort(o.money.pipelineValue)}</strong>
+            </span>
+          </div>
+        </section>
       </div>
 
-      {err && <p className="err">{err}</p>}
-      {loading ? (
-        <p className="muted">Ачаалж байна…</p>
-      ) : shown.length === 0 ? (
-        <div className="card empty">
-          {all.length === 0 ? (
-            <>
-              <p>Одоогоор зар алга.</p>
-              <Link href="/dashboard/new" className="btn primary">
-                Эхний зараа оруулах
-              </Link>
-            </>
-          ) : (
-            <p className="muted">Шүүлтүүрт тохирох зар алга.</p>
-          )}
-        </div>
-      ) : (
-        <ul className="listings">
-          {shown.map((l) => (
-            <li key={l.id} className="listing">
-              <Link href={`/dashboard/${l.id}`} className="cover">
-                {l.images[0] ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={`/api/uploads/${l.images[0]}`} alt="" />
-                ) : (
-                  <span className="noimg">Зураггүй</span>
-                )}
-                <span className={`chip s-${l.status}`}>{STATUS_LABEL[l.status]}</span>
-                {l.images.length > 1 && <span className="imgcount">📷 {l.images.length}</span>}
-              </Link>
-              <div className="lbody">
-                <span className="muted small">
-                  {DEAL_LABEL[l.dealType]} · {PROPERTY_LABEL[l.propertyType]}
-                  {l.district && ` · ${l.district}`}
-                </span>
-                <Link href={`/dashboard/${l.id}`} className="ltitle">
-                  {l.title}
+      {o.recentListings.length > 0 && (
+        <section className="card">
+          <div className="card-head">
+            <h2>Сүүлд шинэчилсэн зарууд</h2>
+            <Link href="/dashboard/listings" className="muted small">Бүгдийг харах →</Link>
+          </div>
+          <ul className="mini-listings">
+            {o.recentListings.map((l) => (
+              <li key={l.id}>
+                <Link href={`/dashboard/listings/${l.id}`}>
+                  {l.images[0] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`/api/uploads/${l.images[0]}`} alt="" />
+                  ) : (
+                    <span className="noimg-sm"><Icon name="building" /></span>
+                  )}
+                  <div>
+                    <strong>{l.title}</strong>
+                    <span className="muted small">{formatPrice(l.price, l.currency) || "Үнэ тодорхойгүй"}</span>
+                    <span className={`status s-${l.status}`}>{STATUS_LABEL[l.status]}</span>
+                  </div>
                 </Link>
-                <span className="price">
-                  {formatPrice(l.price, l.currency) || <em className="muted">Үнэ тодорхойгүй</em>}
-                  {l.price !== null && l.dealType === "rent" && <span className="muted small"> / сар</span>}
-                </span>
-                <span className="muted small">
-                  {[l.areaSqm !== null && `${l.areaSqm} м²`, l.rooms !== null && `${l.rooms} өрөө`]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </div>
-              <div className="lactions">
-                <select value={l.status} onChange={(e) => setStatus(l, e.target.value as Status)}>
-                  {Object.entries(STATUS_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-                <Link href={`/?listing=${l.id}`} className="btn small-btn">
-                  Facebook-т пост хийх
-                </Link>
-                <Link href={`/dashboard/${l.id}`} className="btn ghost small-btn">
-                  Засах
-                </Link>
-                <button className="danger" onClick={() => remove(l)}>
-                  Устгах
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-    </main>
+    </div>
   );
 }

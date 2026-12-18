@@ -1,27 +1,27 @@
 import { existingUploads } from "@/lib/ai";
-import {
-  checkImages,
-  createListing,
-  listListings,
-  MAX_IMAGES,
-  sanitize,
-  saveImages,
-} from "@/lib/listings";
+import { checkImages, createListing, listListings, MAX_IMAGES, sanitize, saveImages } from "@/lib/listings";
+import { caller, requireAgent, unauthorized } from "@/lib/session";
 
 // GET /api/listings?status=ready&q=...  → { listings: Listing[] }
-// The Facebook automation can poll ?status=ready to pick up listings agents have finished.
+// An agent gets only their own listings. The Facebook automation (Authorization: Bearer
+// AUTOMATION_API_KEY) gets every agent's, and can poll ?status=ready for finished ones.
 export async function GET(req: Request) {
+  const who = await caller(req);
+  if (!who) return unauthorized();
   const url = new URL(req.url);
   const listings = await listListings({
+    ownerId: who.agent?.id,
     status: url.searchParams.get("status") ?? undefined,
     q: url.searchParams.get("q") ?? undefined,
   });
   return Response.json({ listings });
 }
 
-// POST multipart/form-data: listing fields + images[] (files)
-// or application/json: listing fields + images (names returned by POST /api/uploads).
+// POST application/json: listing fields + images (names returned by POST /api/uploads),
+// or multipart/form-data: listing fields + images[] (files).
 export async function POST(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
   try {
     let fields: Record<string, unknown>;
     let files: File[] = [];
@@ -39,9 +39,12 @@ export async function POST(req: Request) {
     }
     const bad = checkImages(files);
     if (bad) return Response.json({ error: bad }, { status: 400 });
+    input.agentName ||= agent.name;
+    input.agentPhone ||= agent.phone;
 
     const uploaded = await existingUploads(fields.images);
-    const listing = await createListing(input, [...uploaded, ...(await saveImages(files))].slice(0, MAX_IMAGES));
+    const images = [...uploaded, ...(await saveImages(files))].slice(0, MAX_IMAGES);
+    const listing = await createListing(agent.id, input, images);
     return Response.json({ listing }, { status: 201 });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

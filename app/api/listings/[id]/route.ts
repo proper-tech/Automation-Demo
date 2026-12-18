@@ -1,6 +1,7 @@
 import { existingUploads } from "@/lib/ai";
 import {
   checkImages,
+  createListing,
   deleteListing,
   getListing,
   MAX_IMAGES,
@@ -8,13 +9,24 @@ import {
   saveImages,
   updateListing,
 } from "@/lib/listings";
+import { caller, requireAgent, unauthorized } from "@/lib/session";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 const notFound = () => Response.json({ error: "Зар олдсонгүй" }, { status: 404 });
 
-export async function GET(_req: Request, { params }: Ctx) {
-  const listing = await getListing((await params).id);
+// The listing, if the caller may see it: its owner, or the Facebook automation.
+async function visible(req: Request, id: string) {
+  const who = await caller(req);
+  if (!who) return { who: null, listing: null };
+  const listing = await getListing(id);
+  if (!listing || (who.agent && listing.ownerId !== who.agent.id)) return { who, listing: null };
+  return { who, listing };
+}
+
+export async function GET(req: Request, { params }: Ctx) {
+  const { who, listing } = await visible(req, (await params).id);
+  if (!who) return unauthorized();
   return listing ? Response.json({ listing }) : notFound();
 }
 
@@ -24,7 +36,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 export async function PATCH(req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    const current = await getListing(id);
+    const { who, listing: current } = await visible(req, id);
+    if (!who) return unauthorized();
     if (!current) return notFound();
 
     let fields: Record<string, unknown>;
@@ -49,7 +62,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
       if (bad) return Response.json({ error: bad }, { status: 400 });
       images = [...keep, ...(await saveImages(files))];
     }
-    const patch = sanitize(fields);
+    // The automation may only change the status.
+    const patch = who.automation ? sanitize({ status: fields.status }) : sanitize(fields);
+    if (who.automation) images = undefined;
     if ("title" in patch && !patch.title) {
       return Response.json({ error: "Гарчиг оруулна уу" }, { status: 400 });
     }
@@ -60,6 +75,26 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
+// POST /api/listings/{id} with { action: "duplicate" } → a new draft copy (without photos, so deleting one never removes the other's files).
+export async function POST(req: Request, { params }: Ctx) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
+  const src = await getListing((await params).id);
+  if (!src || src.ownerId !== agent.id) return notFound();
+  const body = await req.json().catch(() => ({}));
+  if (body.action !== "duplicate") return Response.json({ error: "Unknown action" }, { status: 400 });
+  const { id: _id, ownerId: _o, createdAt: _c, updatedAt: _u, images: _i, soldAt: _s, ...rest } = src;
+  const copy = await createListing(agent.id, {
+    ...rest, title: `${src.title} (хуулбар)`, status: "draft", postedAt: null, soldPrice: null, commissionPct: null,
+  }, []);
+  return Response.json({ listing: copy }, { status: 201 });
+}
+
 export async function DELETE(_req: Request, { params }: Ctx) {
-  return (await deleteListing((await params).id)) ? Response.json({ ok: true }) : notFound();
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
+  const listing = await getListing((await params).id);
+  if (!listing || listing.ownerId !== agent.id) return notFound();
+  await deleteListing(listing.id);
+  return Response.json({ ok: true });
 }
