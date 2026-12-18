@@ -1,6 +1,7 @@
 // Clients (leads) and property viewings for each agent.
 import crypto from "crypto";
-import { isoOrNull, num, pick, readJson, str, update } from "./store";
+import { db } from "./db";
+import { isoOrNull, isUuid, num, pick, str } from "./store";
 import type { Listing } from "./listings";
 
 export const CLIENT_NEEDS = ["buy", "rent", "sell", "let"] as const;
@@ -42,8 +43,6 @@ export type Viewing = {
   createdAt: string;
 };
 
-const CLIENTS = "clients.json";
-const VIEWINGS = "viewings.json";
 const PROPERTY_TYPES = ["apartment", "house", "land", "office", "commercial", ""] as const;
 
 function sanitizeClient(input: Record<string, unknown>) {
@@ -63,51 +62,49 @@ function sanitizeClient(input: Record<string, unknown>) {
 }
 
 export async function listClients(ownerId: string) {
-  return (await readJson<Client[]>(CLIENTS, []))
-    .filter((c) => c.ownerId === ownerId)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return db()<Client[]>`select * from clients where owner_id = ${ownerId} order by updated_at desc`;
 }
 
 export async function getClient(ownerId: string, id: string) {
-  return (await readJson<Client[]>(CLIENTS, [])).find((c) => c.id === id && c.ownerId === ownerId) ?? null;
+  if (!isUuid(id)) return null;
+  const [c] = await db()<Client[]>`select * from clients where id = ${id} and owner_id = ${ownerId}`;
+  return c ?? null;
 }
 
-export function createClient(ownerId: string, input: Record<string, unknown>) {
+export async function createClient(ownerId: string, input: Record<string, unknown>) {
   const data = sanitizeClient(input);
   if (!data.name) throw new Error("Үйлчлүүлэгчийн нэрийг оруулна уу");
   const note = str(input.note, 2000);
-  return update<Client, Client>(CLIENTS, (rows) => {
-    const now = new Date().toISOString();
-    const c: Client = {
-      id: crypto.randomUUID(), ownerId, name: "", phone: "", need: "buy", propertyType: "", budget: null,
-      district: "", rooms: null, stage: "new", source: "", nextFollowUp: null, ...data,
-      notes: note ? [{ at: now, text: note }] : [], createdAt: now, updatedAt: now,
-    };
-    rows.push(c);
-    return c;
-  });
+  const now = new Date().toISOString();
+  const c: Client = {
+    id: crypto.randomUUID(), ownerId, name: "", phone: "", need: "buy", propertyType: "", budget: null,
+    district: "", rooms: null, stage: "new", source: "", nextFollowUp: null, ...data,
+    notes: note ? [{ at: now, text: note }] : [], createdAt: now, updatedAt: now,
+  };
+  const [row] = await db()<Client[]>`
+    insert into clients ${db()({ ...c, notes: db().json(c.notes) })} returning *`;
+  return row;
 }
 
-export function updateClient(ownerId: string, id: string, input: Record<string, unknown>) {
+export async function updateClient(ownerId: string, id: string, input: Record<string, unknown>) {
   const data = sanitizeClient(input);
   if ("name" in data && !data.name) throw new Error("Үйлчлүүлэгчийн нэрийг оруулна уу");
+  if (!isUuid(id)) return null;
   const note = str(input.note, 2000);
-  return update<Client, Client | null>(CLIENTS, (rows) => {
-    const c = rows.find((x) => x.id === id && x.ownerId === ownerId);
-    if (!c) return null;
-    Object.assign(c, data, { updatedAt: new Date().toISOString() });
-    if (note) c.notes.push({ at: c.updatedAt, text: note });
-    return c;
-  });
+  const now = new Date().toISOString();
+  const sql = db();
+  const [c] = await sql<Client[]>`
+    update clients set ${sql({ ...data, updatedAt: now })}
+      ${note ? sql`, notes = notes || ${sql.json([{ at: now, text: note }])}` : sql``}
+    where id = ${id} and owner_id = ${ownerId}
+    returning *`;
+  return c ?? null;
 }
 
-export function deleteClient(ownerId: string, id: string) {
-  return update<Client, boolean>(CLIENTS, (rows) => {
-    const i = rows.findIndex((x) => x.id === id && x.ownerId === ownerId);
-    if (i < 0) return false;
-    rows.splice(i, 1);
-    return true;
-  });
+export async function deleteClient(ownerId: string, id: string) {
+  if (!isUuid(id)) return false;
+  const rows = await db()`delete from clients where id = ${id} and owner_id = ${ownerId} returning id`;
+  return rows.length > 0;
 }
 
 // Listings of this agent that fit what the client is looking for, best first.
@@ -134,44 +131,41 @@ export function matchListings(c: Client, listings: Listing[]) {
 // ---- Viewings --------------------------------------------------------------------
 
 export async function listViewings(ownerId: string) {
-  return (await readJson<Viewing[]>(VIEWINGS, []))
-    .filter((v) => v.ownerId === ownerId)
-    .sort((a, b) => a.at.localeCompare(b.at));
+  return db()<Viewing[]>`select * from viewings where owner_id = ${ownerId} order by at`;
 }
 
-export function createViewing(ownerId: string, input: Record<string, unknown>) {
+export async function createViewing(ownerId: string, input: Record<string, unknown>) {
   const at = isoOrNull(input.at);
   const listingId = str(input.listingId, 60);
   const clientId = str(input.clientId, 60);
   if (!at) throw new Error("Үзлэгийн өдөр, цагийг сонгоно уу");
   if (!listingId) throw new Error("Аль байрыг үзүүлэхээ сонгоно уу");
-  return update<Viewing, Viewing>(VIEWINGS, (rows) => {
-    const v: Viewing = {
-      id: crypto.randomUUID(), ownerId, listingId, clientId, at, status: "scheduled",
-      note: str(input.note, 1000), feedback: "", createdAt: new Date().toISOString(),
-    };
-    rows.push(v);
-    return v;
-  });
+  const v: Viewing = {
+    id: crypto.randomUUID(), ownerId, listingId, clientId, at, status: "scheduled",
+    note: str(input.note, 1000), feedback: "", createdAt: new Date().toISOString(),
+  };
+  const [row] = await db()<Viewing[]>`insert into viewings ${db()(v)} returning *`;
+  return row;
 }
 
-export function updateViewing(ownerId: string, id: string, input: Record<string, unknown>) {
-  return update<Viewing, Viewing | null>(VIEWINGS, (rows) => {
-    const v = rows.find((x) => x.id === id && x.ownerId === ownerId);
-    if (!v) return null;
-    if ("status" in input) v.status = pick(input.status, VIEWING_STATUSES, v.status);
-    if ("feedback" in input) v.feedback = str(input.feedback, 1000);
-    if ("note" in input) v.note = str(input.note, 1000);
-    if ("at" in input) v.at = isoOrNull(input.at) ?? v.at;
-    return v;
-  });
+export async function updateViewing(ownerId: string, id: string, input: Record<string, unknown>) {
+  if (!isUuid(id)) return null;
+  const sql = db();
+  const [current] = await sql<Viewing[]>`select * from viewings where id = ${id} and owner_id = ${ownerId}`;
+  if (!current) return null;
+  const patch: Partial<Viewing> = {};
+  if ("status" in input) patch.status = pick(input.status, VIEWING_STATUSES, current.status);
+  if ("feedback" in input) patch.feedback = str(input.feedback, 1000);
+  if ("note" in input) patch.note = str(input.note, 1000);
+  if ("at" in input) patch.at = isoOrNull(input.at) ?? current.at;
+  if (!Object.keys(patch).length) return current;
+  const [v] = await sql<Viewing[]>`
+    update viewings set ${sql(patch)} where id = ${id} and owner_id = ${ownerId} returning *`;
+  return v ?? null;
 }
 
-export function deleteViewing(ownerId: string, id: string) {
-  return update<Viewing, boolean>(VIEWINGS, (rows) => {
-    const i = rows.findIndex((x) => x.id === id && x.ownerId === ownerId);
-    if (i < 0) return false;
-    rows.splice(i, 1);
-    return true;
-  });
+export async function deleteViewing(ownerId: string, id: string) {
+  if (!isUuid(id)) return false;
+  const rows = await db()`delete from viewings where id = ${id} and owner_id = ${ownerId} returning id`;
+  return rows.length > 0;
 }

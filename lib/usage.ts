@@ -2,13 +2,8 @@
 // Follows the cost-control plan: 1 credit = $0.01 of provider cost, every AI call is
 // checked against the balance before it runs and written to the ledger after it finishes,
 // and identical requests are served from the cache for 0 credits.
-import { promises as fs } from "fs";
-import path from "path";
 import crypto from "crypto";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const LEDGER_FILE = path.join(DATA_DIR, "usage.json");
-const CACHE_FILE = path.join(DATA_DIR, "ai-cache.json");
+import { db } from "./db";
 
 export const CREDIT_USD = 0.01;
 export const MONTHLY_CREDITS = Number(process.env.AI_MONTHLY_CREDITS || 1000);
@@ -36,29 +31,6 @@ export type UsageRow = {
   listingId: string | null;
 };
 
-let queue: Promise<unknown> = Promise.resolve();
-function locked<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
-  queue = run.catch(() => undefined);
-  return run;
-}
-
-async function readJson<T>(file: string, fallback: T): Promise<T> {
-  try {
-    return JSON.parse(await fs.readFile(file, "utf8")) as T;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return fallback;
-    throw e;
-  }
-}
-
-async function writeJson(file: string, value: unknown) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2));
-  await fs.rename(tmp, file);
-}
-
 const monthKey = (d = new Date()) => d.toISOString().slice(0, 7);
 
 export function creditsFor(costUsd: number) {
@@ -67,9 +39,12 @@ export function creditsFor(costUsd: number) {
 
 // Each agent has their own monthly allowance.
 export async function getUsage(agentId: string) {
-  const rows = (await readJson<UsageRow[]>(LEDGER_FILE, [])).filter((r) => r.agentId === agentId);
   const month = monthKey();
-  const thisMonth = rows.filter((r) => r.at.startsWith(month));
+  const sql = db();
+  const [thisMonth, recent] = await Promise.all([
+    sql<UsageRow[]>`select * from ai_usage where agent_id = ${agentId} and at >= ${`${month}-01T00:00:00Z`}`,
+    sql<UsageRow[]>`select * from ai_usage where agent_id = ${agentId} order by at desc limit 30`,
+  ]);
   const used = thisMonth.reduce((s, r) => s + r.credits, 0);
   const byFeature = Object.fromEntries(
     (Object.keys(FEATURE_LABEL) as Feature[]).map((f) => {
@@ -86,7 +61,7 @@ export async function getUsage(agentId: string) {
     daysLeft: Math.ceil((nextMonth.getTime() - now.getTime()) / 86_400_000),
     savedByCache: thisMonth.filter((r) => r.cacheHit).length,
     byFeature,
-    recent: rows.slice(-30).reverse(),
+    recent,
   };
 }
 
@@ -102,14 +77,10 @@ export async function assertCredits(agentId: string, estimate: number) {
   }
 }
 
-export function recordUsage(row: Omit<UsageRow, "id" | "at">) {
-  return locked(async () => {
-    const rows = await readJson<UsageRow[]>(LEDGER_FILE, []);
-    const full: UsageRow = { id: crypto.randomUUID(), at: new Date().toISOString(), ...row };
-    rows.push(full);
-    await writeJson(LEDGER_FILE, rows.slice(-5000));
-    return full;
-  });
+export async function recordUsage(row: Omit<UsageRow, "id" | "at">) {
+  const full: UsageRow = { id: crypto.randomUUID(), at: new Date().toISOString(), ...row };
+  await db()`insert into ai_usage ${db()(full)}`;
+  return full;
 }
 
 // ---- Result cache -------------------------------------------------------------
@@ -119,16 +90,13 @@ export function cacheKey(parts: unknown) {
 }
 
 export async function cacheGet<T>(key: string): Promise<T | null> {
-  const cache = await readJson<Record<string, T>>(CACHE_FILE, {});
-  return cache[key] ?? null;
+  const [row] = await db()<{ value: T }[]>`select value from ai_cache where key = ${key}`;
+  return row?.value ?? null;
 }
 
-export function cacheSet(key: string, value: unknown) {
-  return locked(async () => {
-    const cache = await readJson<Record<string, unknown>>(CACHE_FILE, {});
-    cache[key] = value;
-    const keys = Object.keys(cache);
-    for (const k of keys.slice(0, Math.max(0, keys.length - 2000))) delete cache[k];
-    await writeJson(CACHE_FILE, cache);
-  });
+export async function cacheSet(key: string, value: unknown) {
+  const sql = db();
+  await sql`
+    insert into ai_cache (key, value) values (${key}, ${sql.json(value as never)})
+    on conflict (key) do update set value = excluded.value, created_at = now()`;
 }

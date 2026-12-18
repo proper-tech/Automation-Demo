@@ -1,11 +1,10 @@
 import { claimUnowned } from "@/lib/listings";
-import { AuthError, publicAgent, signUp, startSession } from "@/lib/session";
-import { readJson } from "@/lib/store";
+import { AuthError, countAgents, publicAgent, signUp, startSession } from "@/lib/session";
 
 // POST { name, email, password, phone?, agency? } → creates the account and logs in.
 export async function POST(req: Request) {
   try {
-    const isFirst = (await readJson<unknown[]>("agents.json", [])).length === 0;
+    const isFirst = (await countAgents()) === 0;
     const agent = await signUp(await req.json());
     if (isFirst) await claimUnowned(agent.id);
     await startSession(agent.id);

@@ -14,9 +14,14 @@ Facebook **Page** руу текст, зураг, линктэй пост бол�
 
 ## Ажиллуулах
 
+Өгөгдөл PostgreSQL (Supabase) өгөгдлийн санд, зургууд Supabase Storage-д хадгалагдана.
+Интернэтэд байршуулах (Vercel) бүрэн заавар: [DEPLOY.md](DEPLOY.md).
+
 ```bash
 npm install
-cp .env.example .env.local   # заавал биш
+cp .env.example .env.local   # DATABASE_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY бөглөнө
+npm run db:setup             # хүснэгт, зургийн bucket үүсгэнэ (дахин ажиллуулж болно)
+npm run db:import            # хуучин data/*.json байвал өгөгдлийн сан руу хуулна (заавал биш)
 npm run dev
 ```
 Дараа нь http://localhost:3000 нээж бүртгүүлнэ.

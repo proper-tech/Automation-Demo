@@ -1,3 +1,4 @@
+import { publicFileUrl } from "@/lib/files";
 import { getListing } from "@/lib/listings";
 import { buildPostText } from "@/lib/postText";
 import { caller, getAgent, unauthorized } from "@/lib/session";
@@ -23,6 +24,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       agentPhone: owner?.phone || listing.agentPhone,
     }),
     link: `${origin}/p/${listing.id}`,
-    images: listing.images.map((f) => `${origin}/api/uploads/${f}`),
+    images: listing.images.map((f) => publicFileUrl(f) ?? `${origin}/api/uploads/${f}`),
   });
 }

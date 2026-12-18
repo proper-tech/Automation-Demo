@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     }
     const bad = checkImages(files);
     if (bad) return Response.json({ error: bad }, { status: 400 });
-    return Response.json({ names: await saveImages(files) }, { status: 201 });
+    return Response.json({ names: await saveImages(agent.id, files) }, { status: 201 });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

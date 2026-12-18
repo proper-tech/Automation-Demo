@@ -1,9 +1,10 @@
 // Listing store for the agent dashboard.
-// Listings live in data/listings.json and photos in data/uploads/ (both git-ignored).
-// This is a simple file store for the demo; swap it for a database before going multi-server.
-import { promises as fs } from "fs";
-import path from "path";
+// Listings live in the PostgreSQL "listings" table; photos in file storage (lib/files.ts),
+// with one row per photo in "photos" recording which agent uploaded it.
 import crypto from "crypto";
+import { db } from "./db";
+import { putFile, removeFiles } from "./files";
+import { isUuid, num, pick, str } from "./store";
 
 export const DEAL_TYPES = ["sale", "rent"] as const;
 export const PROPERTY_TYPES = ["apartment", "house", "land", "office", "commercial"] as const;
@@ -30,7 +31,7 @@ export type Listing = {
   yearBuilt: number | null;
   description: string;
   features: string[];
-  images: string[]; // file names under data/uploads
+  images: string[]; // photo file names (see lib/files.ts)
   agentName: string;
   agentPhone: string;
   status: Status;
@@ -45,46 +46,8 @@ export type Listing = {
 
 export type ListingInput = Partial<Omit<Listing, "id" | "ownerId" | "createdAt" | "updatedAt" | "soldAt">>;
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_FILE = path.join(DATA_DIR, "listings.json");
-export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
-
 export const MAX_IMAGES = 10;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-
-// Serialise writes inside this process so concurrent requests don't clobber the file.
-let queue: Promise<unknown> = Promise.resolve();
-function locked<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
-  queue = run.catch(() => undefined);
-  return run;
-}
-
-async function readAll(): Promise<Listing[]> {
-  try {
-    return JSON.parse(await fs.readFile(DB_FILE, "utf8")) as Listing[];
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw e;
-  }
-}
-
-async function writeAll(list: Listing[]) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmp = `${DB_FILE}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(list, null, 2));
-  await fs.rename(tmp, DB_FILE);
-}
-
-const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-function num(v: unknown): number | null {
-  if (v === null || v === undefined || v === "") return null;
-  const n = Number(String(v).replace(/[\s,']/g, ""));
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-function pick<T extends readonly string[]>(v: unknown, options: T, fallback: T[number]): T[number] {
-  return options.includes(v as string) ? (v as T[number]) : fallback;
-}
 
 // Clean up untrusted input. Only keys present in `input` are returned, so this works for patches too.
 export function sanitize(input: Record<string, unknown>): ListingInput {
@@ -120,91 +83,96 @@ export function sanitize(input: Record<string, unknown>): ListingInput {
 
 // ownerId: one agent's listings; omit only for the Facebook automation, which sees all agents.
 export async function listListings(filter: { ownerId?: string; status?: string; q?: string } = {}) {
-  let list = await readAll();
-  if (filter.ownerId) list = list.filter((l) => l.ownerId === filter.ownerId);
-  if (filter.status && (STATUSES as readonly string[]).includes(filter.status)) {
-    list = list.filter((l) => l.status === filter.status);
-  }
+  const sql = db();
+  const status = filter.status && (STATUSES as readonly string[]).includes(filter.status) ? filter.status : null;
   const q = filter.q?.trim().toLowerCase();
-  if (q) {
-    list = list.filter((l) =>
-      [l.title, l.district, l.address, l.description, l.agentName].some((s) => s.toLowerCase().includes(q)),
-    );
-  }
-  return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const like = q ? `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%` : null;
+  return sql<Listing[]>`
+    select * from listings
+    where true
+      ${filter.ownerId ? sql`and owner_id = ${filter.ownerId}` : sql``}
+      ${status ? sql`and status = ${status}` : sql``}
+      ${like ? sql`and (lower(title) like ${like} or lower(district) like ${like} or lower(address) like ${like}
+                  or lower(description) like ${like} or lower(agent_name) like ${like})` : sql``}
+    order by updated_at desc`;
 }
 
 export async function getListing(id: string) {
-  return (await readAll()).find((l) => l.id === id) ?? null;
+  if (!isUuid(id)) return null;
+  const [l] = await db()<Listing[]>`select * from listings where id = ${id}`;
+  return l ?? null;
 }
 
-export function createListing(ownerId: string, input: ListingInput, images: string[]) {
-  return locked(async () => {
-    const now = new Date().toISOString();
-    const listing: Listing = {
-      id: crypto.randomUUID(),
-      ownerId,
-      title: "",
-      dealType: "sale",
-      propertyType: "apartment",
-      price: null,
-      currency: "MNT",
-      district: "",
-      address: "",
-      areaSqm: null,
-      rooms: null,
-      bathrooms: null,
-      floor: "",
-      yearBuilt: null,
-      description: "",
-      features: [],
-      agentName: "",
-      agentPhone: "",
-      status: "draft",
-      soldPrice: null,
-      commissionPct: null,
-      ...input,
-      soldAt: input.status === "sold" ? now : null,
-      images: images.slice(0, MAX_IMAGES),
-      postedAt: input.status === "posted" ? now : null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const list = await readAll();
-    list.push(listing);
-    await writeAll(list);
-    return listing;
-  });
+export async function createListing(ownerId: string, input: ListingInput, images: string[]) {
+  const now = new Date().toISOString();
+  const listing: Listing = {
+    id: crypto.randomUUID(),
+    ownerId,
+    title: "",
+    dealType: "sale",
+    propertyType: "apartment",
+    price: null,
+    currency: "MNT",
+    district: "",
+    address: "",
+    areaSqm: null,
+    rooms: null,
+    bathrooms: null,
+    floor: "",
+    yearBuilt: null,
+    description: "",
+    features: [],
+    agentName: "",
+    agentPhone: "",
+    status: "draft",
+    soldPrice: null,
+    commissionPct: null,
+    ...input,
+    soldAt: input.status === "sold" ? now : null,
+    images: images.slice(0, MAX_IMAGES),
+    postedAt: input.status === "posted" ? now : null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const [row] = await db()<Listing[]>`insert into listings ${db()(listing)} returning *`;
+  return row;
 }
 
-export function updateListing(id: string, patch: ListingInput, images?: string[]) {
-  return locked(async () => {
-    const list = await readAll();
-    const i = list.findIndex((l) => l.id === id);
-    if (i < 0) return null;
-    const prev = list[i];
-    const next: Listing = { ...prev, ...patch, updatedAt: new Date().toISOString() };
-    if (images) next.images = images.slice(0, MAX_IMAGES);
-    if (patch.status === "posted" && prev.status !== "posted") next.postedAt = next.updatedAt;
-    if (patch.status === "sold" && prev.status !== "sold") next.soldAt = next.updatedAt;
-    if (patch.status && patch.status !== "sold") next.soldAt = null;
-    list[i] = next;
-    await writeAll(list);
-    const removed = prev.images.filter((f) => !next.images.includes(f));
-    await Promise.all(removed.map((f) => fs.rm(path.join(UPLOAD_DIR, f), { force: true })));
-    return next;
+export async function updateListing(id: string, patch: ListingInput, images?: string[]) {
+  const sql = db();
+  const result = await sql.begin(async (tx) => {
+    const [prev] = await tx<Listing[]>`select * from listings where id = ${id} for update`;
+    if (!prev) return null;
+    const changes: Partial<Listing> = { ...patch, updatedAt: new Date().toISOString() };
+    delete (changes as Record<string, unknown>).soldAt;
+    if (images) changes.images = images.slice(0, MAX_IMAGES);
+    if (patch.status === "posted" && prev.status !== "posted") changes.postedAt = changes.updatedAt;
+    if (patch.status === "sold" && prev.status !== "sold") changes.soldAt = changes.updatedAt;
+    if (patch.status && patch.status !== "sold") changes.soldAt = null;
+    const [next] = await tx<Listing[]>`update listings set ${tx(changes)} where id = ${id} returning *`;
+    return { prev, next };
   });
+  if (!result) return null;
+  await deletePhotos(result.prev.images.filter((f) => !result.next.images.includes(f)));
+  return result.next;
 }
 
-export function deleteListing(id: string) {
-  return locked(async () => {
-    const list = await readAll();
-    const found = list.find((l) => l.id === id);
-    if (!found) return false;
-    await writeAll(list.filter((l) => l.id !== id));
-    await Promise.all(found.images.map((f) => fs.rm(path.join(UPLOAD_DIR, f), { force: true })));
-    return true;
-  });
+export async function deleteListing(id: string) {
+  const [found] = await db()<Listing[]>`delete from listings where id = ${id} returning *`;
+  if (!found) return false;
+  await deletePhotos(found.images);
+  return true;
+}
+
+// Removes photo files no listing uses any more.
+async function deletePhotos(names: string[]) {
+  if (!names.length) return;
+  const stillUsed = await db()<{ name: string }[]>`
+    select unnest(images) as name from listings where images && ${names}::text[]`;
+  const gone = names.filter((n) => !stillUsed.some((u) => u.name === n));
+  if (!gone.length) return;
+  await db()`delete from photos where name in ${db()(gone)}`;
+  await removeFiles(gone);
 }
 
 const EXT: Record<string, string> = {
@@ -222,15 +190,30 @@ export function checkImages(files: File[]): string | null {
   return null;
 }
 
-export async function saveImages(files: File[]) {
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
+export async function saveImages(ownerId: string, files: File[]) {
   const names: string[] = [];
   for (const f of files) {
     const name = `${crypto.randomUUID()}.${EXT[f.type]}`;
-    await fs.writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await f.arrayBuffer()));
+    await savePhoto(ownerId, name, Buffer.from(await f.arrayBuffer()));
     names.push(name);
   }
   return names;
+}
+
+export async function savePhoto(ownerId: string, name: string, body: Buffer) {
+  await putFile(name, body, contentType(name));
+  await db()`insert into photos ${db()({ name, ownerId })} on conflict (name) do nothing`;
+}
+
+// Of the photo names a client sent, the ones this agent really uploaded, in the same order.
+export async function ownedPhotos(ownerId: string, names: unknown) {
+  if (!Array.isArray(names)) return [];
+  const asked = names.filter((n): n is string => typeof n === "string" && isUploadName(n));
+  if (!asked.length) return [];
+  const rows = await db()<{ name: string }[]>`
+    select name from photos where owner_id = ${ownerId} and name in ${db()(asked)}`;
+  const ok = new Set(rows.map((r) => r.name));
+  return asked.filter((n, i) => ok.has(n) && asked.indexOf(n) === i);
 }
 
 // File names we generate are always uuid.ext; anything else is rejected (prevents path traversal).
@@ -244,19 +227,6 @@ export function contentType(name: string) {
 }
 
 // Listings made before accounts existed belong to the first agent who signs up.
-export function claimUnowned(ownerId: string) {
-  return locked(async () => {
-    const list = await readAll();
-    let changed = false;
-    for (const l of list) {
-      if (!l.ownerId) {
-        l.ownerId = ownerId;
-        l.soldPrice ??= null;
-        l.commissionPct ??= null;
-        l.soldAt ??= null;
-        changed = true;
-      }
-    }
-    if (changed) await writeAll(list);
-  });
+export async function claimUnowned(ownerId: string) {
+  await db()`update listings set owner_id = ${ownerId} where owner_id is null`;
 }

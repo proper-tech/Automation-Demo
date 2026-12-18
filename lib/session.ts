@@ -3,7 +3,8 @@
 import crypto from "crypto";
 import { promisify } from "util";
 import { cookies } from "next/headers";
-import { readJson, str, update } from "./store";
+import { db } from "./db";
+import { isUuid, str } from "./store";
 
 const scrypt = promisify(crypto.scrypt) as (pw: string, salt: string, len: number) => Promise<Buffer>;
 
@@ -20,8 +21,6 @@ export type Agent = {
   createdAt: string;
 };
 export type PublicAgent = Omit<Agent, "passwordHash">;
-
-type Session = { tokenHash: string; agentId: string; expiresAt: string };
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 export const publicAgent = ({ passwordHash: _pw, ...a }: Agent): PublicAgent => a;
@@ -50,25 +49,31 @@ export async function signUp(input: Record<string, unknown>) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AuthError("Имэйл хаягаа зөв оруулна уу");
   if (password.length < 8) throw new AuthError("Нууц үг дор хаяж 8 тэмдэгт байна");
   const passwordHash = await hashPassword(password);
-  return update<Agent, Agent>("agents.json", (rows) => {
-    if (rows.some((a) => a.email === email)) throw new AuthError("Энэ имэйлээр бүртгэл аль хэдийн байна. Нэвтэрнэ үү.");
-    const agent: Agent = {
-      id: crypto.randomUUID(),
-      name,
-      phone: str(input.phone, 40),
-      email,
-      agency: str(input.agency, 100),
-      passwordHash,
-      createdAt: new Date().toISOString(),
-    };
-    rows.push(agent);
-    return agent;
-  });
+  const agent: Agent = {
+    id: crypto.randomUUID(),
+    name,
+    phone: str(input.phone, 40),
+    email,
+    agency: str(input.agency, 100),
+    passwordHash,
+    createdAt: new Date().toISOString(),
+  };
+  const [row] = await db()<Agent[]>`
+    insert into agents ${db()(agent)}
+    on conflict (email) do nothing
+    returning *`;
+  if (!row) throw new AuthError("Энэ имэйлээр бүртгэл аль хэдийн байна. Нэвтэрнэ үү.");
+  return row;
+}
+
+export async function countAgents() {
+  const [{ n }] = await db()<{ n: number }[]>`select count(*)::int as n from agents`;
+  return n;
 }
 
 export async function logIn(emailIn: unknown, password: unknown) {
   const email = normEmail(emailIn);
-  const agent = (await readJson<Agent[]>("agents.json", [])).find((a) => a.email === email);
+  const [agent] = await db()<Agent[]>`select * from agents where email = ${email}`;
   if (!agent || typeof password !== "string" || !(await checkPassword(password, agent.passwordHash))) {
     throw new AuthError("Имэйл эсвэл нууц үг буруу байна");
   }
@@ -78,12 +83,8 @@ export async function logIn(emailIn: unknown, password: unknown) {
 export async function startSession(agentId: string) {
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await update<Session, void>("sessions.json", (rows) => {
-    const now = Date.now();
-    const keep = rows.filter((s) => new Date(s.expiresAt).getTime() > now);
-    rows.length = 0;
-    rows.push(...keep, { tokenHash: sha(token), agentId, expiresAt: expiresAt.toISOString() });
-  });
+  await db()`delete from sessions where expires_at < now()`;
+  await db()`insert into sessions ${db()({ tokenHash: sha(token), agentId, expiresAt: expiresAt.toISOString() })}`;
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -97,10 +98,7 @@ export async function endSession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) {
-    await update<Session, void>("sessions.json", (rows) => {
-      const i = rows.findIndex((s) => s.tokenHash === sha(token));
-      if (i >= 0) rows.splice(i, 1);
-    });
+    await db()`delete from sessions where token_hash = ${sha(token)}`;
   }
   jar.delete(SESSION_COOKIE);
 }
@@ -108,13 +106,16 @@ export async function endSession() {
 export async function currentAgent(): Promise<Agent | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const s = (await readJson<Session[]>("sessions.json", [])).find((x) => x.tokenHash === sha(token));
-  if (!s || new Date(s.expiresAt).getTime() < Date.now()) return null;
-  return (await readJson<Agent[]>("agents.json", [])).find((a) => a.id === s.agentId) ?? null;
+  const [agent] = await db()<Agent[]>`
+    select a.* from sessions s join agents a on a.id = s.agent_id
+    where s.token_hash = ${sha(token)} and s.expires_at > now()`;
+  return agent ?? null;
 }
 
 export async function getAgent(id: string) {
-  return (await readJson<Agent[]>("agents.json", [])).find((a) => a.id === id) ?? null;
+  if (!isUuid(id)) return null;
+  const [agent] = await db()<Agent[]>`select * from agents where id = ${id}`;
+  return agent ?? null;
 }
 
 export async function updateProfile(id: string, input: Record<string, unknown>) {
@@ -127,15 +128,14 @@ export async function updateProfile(id: string, input: Record<string, unknown>) 
       throw new AuthError("Одоогийн нууц үг буруу байна");
     }
   }
-  return update<Agent, Agent | null>("agents.json", (rows) => {
-    const a = rows.find((x) => x.id === id);
-    if (!a) return null;
-    if ("name" in input && str(input.name, 100)) a.name = str(input.name, 100);
-    if ("phone" in input) a.phone = str(input.phone, 40);
-    if ("agency" in input) a.agency = str(input.agency, 100);
-    if (newHash) a.passwordHash = newHash;
-    return a;
-  });
+  const patch: Partial<Agent> = {};
+  if ("name" in input && str(input.name, 100)) patch.name = str(input.name, 100);
+  if ("phone" in input) patch.phone = str(input.phone, 40);
+  if ("agency" in input) patch.agency = str(input.agency, 100);
+  if (newHash) patch.passwordHash = newHash;
+  if (!Object.keys(patch).length) return getAgent(id);
+  const [agent] = await db()<Agent[]>`update agents set ${db()(patch)} where id = ${id} returning *`;
+  return agent ?? null;
 }
 
 // ---- Who is calling an API route? ----------------------------------------------

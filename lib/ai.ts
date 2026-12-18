@@ -1,10 +1,9 @@
 // "Write the description for me": Claude reads the listing facts (and a few photos)
 // and writes a Mongolian title, description and feature list. All calls are metered.
 import Anthropic, { CredentialsError } from "@anthropic-ai/sdk";
-import { promises as fs } from "fs";
-import path from "path";
 import sharp from "sharp";
-import { isUploadName, UPLOAD_DIR, type ListingInput } from "./listings";
+import { getFile } from "./files";
+import { isUploadName, type ListingInput } from "./listings";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL } from "./postText";
 import { assertCredits, cacheGet, cacheKey, cacheSet, creditsFor, recordUsage } from "./usage";
 
@@ -64,7 +63,9 @@ async function photoBlocks(names: string[]): Promise<Anthropic.Beta.BetaImageBlo
   for (const name of names.filter(isUploadName).slice(0, MAX_PHOTOS)) {
     try {
       // Small JPEGs keep image tokens (and cost) low; 768px is plenty to see a room.
-      const buf = await sharp(path.join(UPLOAD_DIR, name))
+      const file = await getFile(name);
+      if (!file) continue;
+      const buf = await sharp(file)
         .rotate()
         .resize({ width: 768, height: 768, fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 75 })
@@ -143,20 +144,4 @@ export async function writeDescription(agentId: string, listing: ListingInput, i
   };
   await cacheSet(key, draft);
   return { draft, credits, cacheHit: false };
-}
-
-// Photos named by the client must exist in our upload folder.
-export async function existingUploads(names: unknown) {
-  if (!Array.isArray(names)) return [];
-  const ok: string[] = [];
-  for (const n of names) {
-    if (typeof n !== "string" || !isUploadName(n)) continue;
-    try {
-      await fs.access(path.join(UPLOAD_DIR, n));
-      ok.push(n);
-    } catch {
-      /* missing */
-    }
-  }
-  return ok;
 }
