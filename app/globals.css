@@ -157,17 +157,11 @@ footer { text-align: center; margin-top: 24px; }
 .manual p { margin: 10px 0 8px; }
 .manual code { margin-right: 4px; }
 
-/* Group sharing helper */
 input[type="text"] {
   width: 100%; font: inherit; color: var(--text); background: var(--bg);
   border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
 }
-.groups { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
-.groups li { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
-.groups li.done { opacity: 0.6; }
-.groups .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.addgroup { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px; margin: 14px 0 8px; }
-@media (max-width: 560px) { .addgroup { grid-template-columns: 1fr; } }
+.share-tip { margin-top: 12px; }
 
 /* Agent dashboard */
 .wrap.wide { max-width: 1120px; }

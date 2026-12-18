@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import GroupShare from "./GroupShare";
 
 type Page = {
   id: string;
@@ -77,7 +76,6 @@ export default function Home() {
   const [scheduleAt, setScheduleAt] = useState("");
   const [posting, setPosting] = useState(false);
   const [results, setResults] = useState<Result[]>([]);
-  const [shareText, setShareText] = useState("");
   // Listing from the agent dashboard that this post was filled from (/?listing=<id>).
   const [fromListing, setFromListing] = useState<{ id: string; title: string } | null>(null);
   const [listingMsg, setListingMsg] = useState("");
@@ -311,12 +309,6 @@ export default function Home() {
     }
     setPosting(false);
 
-    // Hand the post over to the group-sharing helper: text plus a link to the Page post (or the given link).
-    if (out.some((r) => r.ok)) {
-      const postUrl = out.find((r) => r.url)?.url || link.trim();
-      setShareText([message.trim(), postUrl].filter(Boolean).join("\n\n"));
-    }
-
     // Tell the dashboard this listing has been posted.
     if (fromListing && out.some((r) => r.ok)) {
       await fetch(`/api/listings/${fromListing.id}`, {
@@ -421,9 +413,12 @@ export default function Home() {
           config && (
             <div className="setup">
               <p>
-                <strong>Нэг удаагийн тохиргоо.</strong> Facebook-ээр нэвтрэх товчийг идэвхжүүлэхийн тулд өөрийн
-                Facebook апп-ыг холбоно.
+                <strong>Facebook холболт хараахан тохируулагдаагүй байна.</strong> Энэ тохиргоог платформын
+                админ нэг л удаа хийнэ. Агентууд үүнийг хийх шаардлагагүй: тохируулсны дараа тэд зөвхөн
+                «Facebook-ээр нэвтрэх» товч дарна.
               </p>
+              <details className="manual">
+              <summary>Админд зориулсан тохиргооны заавар</summary>
               <ol>
                 <li>
                   <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">
@@ -461,6 +456,7 @@ export default function Home() {
               <p className="muted small">
                 Нэвтрэх үед авах эрхүүд: {config.scopes.map((s) => <code key={s}>{s}</code>)}
               </p>
+              </details>
             </div>
           )
         )}
@@ -649,12 +645,18 @@ export default function Home() {
                   {r.text}{" "}
                   {r.url && (
                     <a href={r.url} target="_blank" rel="noreferrer">
-                      Харах →
+                      Facebook дээр нээх →
                     </a>
                   )}
                 </li>
               ))}
             </ul>
+          )}
+          {results.some((r) => r.ok && r.url) && (
+            <p className="note share-tip">
+              👥 <strong>Групп руу хуваалцах бол:</strong> «Facebook дээр нээх» дарж, постын доорх{" "}
+              <b>Share (Хуваалцах)</b> → <b>Share to a group (Групп руу хуваалцах)</b>-ийг сонгоно уу.
+            </p>
           )}
         </section>
       )}
@@ -707,7 +709,6 @@ export default function Home() {
         </section>
       )}
 
-      <GroupShare initialText={shareText} />
 
       <footer className="muted small">
         Токенууд серверт хадгалагдахгүй — зөвхөн Facebook руу дамжуулагдана.
