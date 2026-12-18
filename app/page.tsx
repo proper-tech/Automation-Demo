@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import GroupShare from "./GroupShare";
 
 type Page = {
@@ -78,6 +79,9 @@ export default function Home() {
   const [posting, setPosting] = useState(false);
   const [results, setResults] = useState<Result[]>([]);
   const [shareText, setShareText] = useState("");
+  // Listing from the agent dashboard that this post was filled from (/?listing=<id>).
+  const [fromListing, setFromListing] = useState<{ id: string; title: string } | null>(null);
+  const [listingMsg, setListingMsg] = useState("");
 
   // Scheduled list
   const [schedPageId, setSchedPageId] = useState("");
@@ -100,6 +104,8 @@ export default function Home() {
       }
 
       const params = new URLSearchParams(window.location.search);
+      const listingId = params.get("listing");
+      if (listingId) loadListing(listingId);
       const authOk = params.get("auth") === "ok";
       const authError = params.get("auth_error");
       if (authOk || authError) window.history.replaceState(null, "", window.location.pathname);
@@ -138,6 +144,31 @@ export default function Home() {
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
   const selectedPages = pages.filter((p) => selected.includes(p.id));
+
+  // Fill the composer with a listing's post text and photos from the agent dashboard.
+  async function loadListing(id: string) {
+    try {
+      const [post, { listing }] = await Promise.all([
+        api<{ message: string; images: string[] }>(`/api/listings/${encodeURIComponent(id)}/post`, { method: "GET" }),
+        api<{ listing: { id: string; title: string } }>(`/api/listings/${encodeURIComponent(id)}`, {
+          method: "GET",
+        }),
+      ]);
+      setMessage(post.message);
+      const files = await Promise.all(
+        post.images.map(async (url, i) => {
+          const blob = await (await fetch(url)).blob();
+          const ext = blob.type.split("/")[1] || "jpg";
+          return new File([blob], `listing-${i + 1}.${ext}`, { type: blob.type });
+        }),
+      );
+      setImages(files.slice(0, 10));
+      setFromListing({ id: listing.id, title: listing.title });
+      setListingMsg("");
+    } catch (e) {
+      setListingMsg(`Зарыг ачаалж чадсангүй: ${(e as Error).message}`);
+    }
+  }
 
   function persistToken(value: string, keep: boolean) {
     try {
@@ -287,7 +318,17 @@ export default function Home() {
       setShareText([message.trim(), postUrl].filter(Boolean).join("\n\n"));
     }
 
+    // Tell the dashboard this listing has been posted.
+    if (fromListing && out.some((r) => r.ok)) {
+      await fetch(`/api/listings/${fromListing.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "posted" }),
+      }).catch(() => undefined);
+    }
+
     if (out.every((r) => r.ok)) {
+      setFromListing(null);
       setMessage("");
       setLink("");
       setImages([]);
@@ -338,7 +379,18 @@ export default function Home() {
       <header className="top">
         <h1>FB Page Poster</h1>
         <p className="muted">Facebook хуудас руу пост болон хуваарьт пост хийх хэрэгсэл</p>
+        <Link href="/dashboard" className="small">
+          ← Агентын самбар
+        </Link>
       </header>
+
+      {fromListing && (
+        <p className="banner">
+          <strong>{fromListing.title}</strong> зарын мэдээллээр постыг бөглөлөө. Нийтэлсний дараа зар
+          «Пост хийсэн» төлөвт шилжинэ.
+        </p>
+      )}
+      {listingMsg && <p className="err">{listingMsg}</p>}
 
       {/* STEP 1: TOKEN */}
       <section className="card">
