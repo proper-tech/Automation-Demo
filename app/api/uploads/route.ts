@@ -1,9 +1,12 @@
 import { checkImages, MAX_IMAGES, saveImages } from "@/lib/listings";
+import { requireAgent } from "@/lib/session";
 
 // POST multipart/form-data with images[] → { names: string[] }
 // The listing form uploads photos as soon as they are picked, so they can be enhanced
 // or read by AI before the listing is saved.
 export async function POST(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
   try {
     const form = await req.formData();
     const files = form.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);

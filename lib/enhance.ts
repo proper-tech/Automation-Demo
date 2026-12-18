@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { UPLOAD_DIR } from "./listings";
 import { recordUsage } from "./usage";
 
-export async function enhancePhoto(name: string, listingId: string | null) {
+export async function enhancePhoto(agentId: string, name: string, listingId: string | null) {
   const out = `${crypto.randomUUID()}.jpg`;
   const src = path.join(UPLOAD_DIR, name);
   // Lift dark photos (typical indoor shots) more than bright ones, never darken.
@@ -22,6 +22,7 @@ export async function enhancePhoto(name: string, listingId: string | null) {
     .jpeg({ quality: 86, mozjpeg: true })
     .toFile(path.join(UPLOAD_DIR, out));
   await recordUsage({
+    agentId,
     feature: "enhance", model: "local", inputTokens: 0, outputTokens: 0,
     costUsd: 0, credits: 0, cacheHit: false, listingId,
   });

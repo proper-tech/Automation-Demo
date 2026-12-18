@@ -1,7 +1,10 @@
+import { requireAgent } from "@/lib/session";
 import { errorResponse, graphDelete, graphGet } from "@/lib/graph";
 
 // POST { pageId, pageToken } → scheduled (not yet published) posts of the Page
 export async function POST(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
   try {
     const { pageId, pageToken } = await req.json();
     if (!pageId || !pageToken) {
@@ -19,6 +22,8 @@ export async function POST(req: Request) {
 
 // DELETE { postId, pageToken } → cancel a scheduled post
 export async function DELETE(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
   try {
     const { postId, pageToken } = await req.json();
     if (!postId || !pageToken) {

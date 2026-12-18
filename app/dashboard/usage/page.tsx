@@ -37,20 +37,22 @@ export default function UsagePage() {
       .catch((e) => setErr((e as Error).message));
   }, []);
 
-  if (err) return <main className="wrap"><p className="err">{err}</p></main>;
-  if (!u) return <main className="wrap"><p className="muted">Ачаалж байна…</p></main>;
+  if (err) return <div className="page"><p className="err">{err}</p></div>;
+  if (!u) return <div className="page"><p className="muted">Ачаалж байна…</p></div>;
 
   const pct = Math.min(100, Math.round((u.used / Math.max(1, u.allowance)) * 100));
   const level = pct >= 100 ? "full" : pct >= 80 ? "high" : pct >= 50 ? "mid" : "low";
 
   return (
-    <main className="wrap simple">
-      <header className="top">
+    <div className="page narrow simple">
+      <header className="page-head">
+        <div>
         <h1>AI кредит</h1>
-        <p className="hint">
+        <p className="muted">
           AI ашигладаг үйлдэл бүр бага хэмжээний кредит зарцуулна. Сар бүрийн 1-нд кредит шинэчлэгдэнэ. Зураг
           гэрэлтүүлэх, дуугаар бичих нь үнэгүй.
         </p>
+        </div>
       </header>
 
       <section className="card">
@@ -117,6 +119,6 @@ export default function UsagePage() {
           </ul>
         </section>
       )}
-    </main>
+    </div>
   );
 }

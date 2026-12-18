@@ -15,6 +15,7 @@ export type Status = (typeof STATUSES)[number];
 
 export type Listing = {
   id: string;
+  ownerId: string;
   title: string;
   dealType: DealType;
   propertyType: PropertyType;
@@ -34,11 +35,15 @@ export type Listing = {
   agentPhone: string;
   status: Status;
   postedAt: string | null;
+  // Filled in when the deal closes.
+  soldPrice: number | null;
+  commissionPct: number | null;
+  soldAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type ListingInput = Partial<Omit<Listing, "id" | "createdAt" | "updatedAt">>;
+export type ListingInput = Partial<Omit<Listing, "id" | "ownerId" | "createdAt" | "updatedAt" | "soldAt">>;
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_FILE = path.join(DATA_DIR, "listings.json");
@@ -105,11 +110,18 @@ export function sanitize(input: Record<string, unknown>): ListingInput {
   if (has("agentName")) out.agentName = str(input.agentName, 100);
   if (has("agentPhone")) out.agentPhone = str(input.agentPhone, 40);
   if (has("status")) out.status = pick(input.status, STATUSES, "draft");
+  if (has("soldPrice")) out.soldPrice = num(input.soldPrice);
+  if (has("commissionPct")) {
+    const c = num(input.commissionPct);
+    out.commissionPct = c === null ? null : Math.min(c, 100);
+  }
   return out;
 }
 
-export async function listListings(filter: { status?: string; q?: string } = {}) {
+// ownerId: one agent's listings; omit only for the Facebook automation, which sees all agents.
+export async function listListings(filter: { ownerId?: string; status?: string; q?: string } = {}) {
   let list = await readAll();
+  if (filter.ownerId) list = list.filter((l) => l.ownerId === filter.ownerId);
   if (filter.status && (STATUSES as readonly string[]).includes(filter.status)) {
     list = list.filter((l) => l.status === filter.status);
   }
@@ -126,11 +138,12 @@ export async function getListing(id: string) {
   return (await readAll()).find((l) => l.id === id) ?? null;
 }
 
-export function createListing(input: ListingInput, images: string[]) {
+export function createListing(ownerId: string, input: ListingInput, images: string[]) {
   return locked(async () => {
     const now = new Date().toISOString();
     const listing: Listing = {
       id: crypto.randomUUID(),
+      ownerId,
       title: "",
       dealType: "sale",
       propertyType: "apartment",
@@ -148,7 +161,10 @@ export function createListing(input: ListingInput, images: string[]) {
       agentName: "",
       agentPhone: "",
       status: "draft",
+      soldPrice: null,
+      commissionPct: null,
       ...input,
+      soldAt: input.status === "sold" ? now : null,
       images: images.slice(0, MAX_IMAGES),
       postedAt: input.status === "posted" ? now : null,
       createdAt: now,
@@ -170,6 +186,8 @@ export function updateListing(id: string, patch: ListingInput, images?: string[]
     const next: Listing = { ...prev, ...patch, updatedAt: new Date().toISOString() };
     if (images) next.images = images.slice(0, MAX_IMAGES);
     if (patch.status === "posted" && prev.status !== "posted") next.postedAt = next.updatedAt;
+    if (patch.status === "sold" && prev.status !== "sold") next.soldAt = next.updatedAt;
+    if (patch.status && patch.status !== "sold") next.soldAt = null;
     list[i] = next;
     await writeAll(list);
     const removed = prev.images.filter((f) => !next.images.includes(f));
@@ -223,4 +241,22 @@ export function isUploadName(name: string) {
 export function contentType(name: string) {
   const ext = name.split(".").pop();
   return Object.entries(EXT).find(([, e]) => e === ext)?.[0] ?? "application/octet-stream";
+}
+
+// Listings made before accounts existed belong to the first agent who signs up.
+export function claimUnowned(ownerId: string) {
+  return locked(async () => {
+    const list = await readAll();
+    let changed = false;
+    for (const l of list) {
+      if (!l.ownerId) {
+        l.ownerId = ownerId;
+        l.soldPrice ??= null;
+        l.commissionPct ??= null;
+        l.soldAt ??= null;
+        changed = true;
+      }
+    }
+    if (changed) await writeAll(list);
+  });
 }

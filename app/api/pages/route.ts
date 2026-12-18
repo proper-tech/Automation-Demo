@@ -1,9 +1,12 @@
+import { requireAgent } from "@/lib/session";
 import { REQUIRED_SCOPES } from "@/lib/auth";
 import { errorResponse, graphGet } from "@/lib/graph";
 
 // POST { userToken } → list of Pages the user manages, with their Page Access Tokens,
 // plus which of the required permissions the token is missing.
 export async function POST(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
   try {
     const { userToken } = await req.json();
     if (!userToken) return Response.json({ error: "Токен оруулна уу" }, { status: 400 });

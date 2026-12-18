@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const creds = appCredentials();
   if (!creds) {
-    return NextResponse.redirect(new URL("/?auth_error=not_configured", req.url));
+    return NextResponse.redirect(new URL("/dashboard/facebook?auth_error=not_configured", req.url));
   }
   const state = crypto.randomUUID();
   const res = NextResponse.redirect(loginDialogUrl(creds.appId, redirectUri(req), state));

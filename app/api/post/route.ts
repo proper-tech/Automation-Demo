@@ -1,3 +1,4 @@
+import { requireAgent } from "@/lib/session";
 import {
   errorResponse,
   graphGet,
@@ -14,6 +15,8 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // Facebook photo limit is ~10MB
 // POST multipart/form-data:
 //   pageId, pageToken, message?, link?, scheduledAt? (unix seconds), images[] (files)
 export async function POST(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
   try {
     const form = await req.formData();
     const pageId = String(form.get("pageId") || "");

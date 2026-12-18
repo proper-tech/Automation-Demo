@@ -1,9 +1,12 @@
+import { requireAgent } from "@/lib/session";
 import { appCredentials, exchangeLongLived } from "@/lib/auth";
 import { errorResponse } from "@/lib/graph";
 
 // POST { userToken } → long-lived user token (~60 days).
 // Page tokens fetched with a long-lived user token do not expire.
 export async function POST(req: Request) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
   try {
     const creds = appCredentials();
     if (!creds) {
