@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import type { Listing } from "@/lib/listings";
 import { STAGE_LABEL } from "@/lib/crmLabels";
 import { moneyShort, timeOf, dateTime } from "@/lib/format";
-import { STATUS_LABEL, formatPrice } from "@/lib/postText";
 import { Icon } from "./Icon";
+import { ActivityCard, FunnelCard, GoalCard, HealthCard, MonthsChart, TasksCard, type HealthRow, type MonthRow, type Task } from "./OverviewParts";
 
 type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; clientId: string; clientName: string; clientPhone: string };
 type Overview = {
@@ -20,6 +20,16 @@ type Overview = {
   };
   upcoming: ViewingRow[];
   recentListings: Listing[];
+  goal: { target: number | null };
+  months: MonthRow[];
+  funnel: { stage: keyof typeof STAGE_LABEL; count: number }[];
+  conversion: number | null;
+  sources: { source: string; total: number; won: number }[];
+  health: HealthRow[];
+  stats: { avgDaysToSell: number | null; avgCommission: number | null; viewsWeek: number; viewingsMonth: number };
+  activity: { at: string; kind: string; text: string; href: string }[];
+  tasks: Task[];
+  tasksOpen: number;
 };
 
 function greeting() {
@@ -48,6 +58,16 @@ export default function OverviewPage() {
       body: JSON.stringify({ status: "done" }),
     });
     setO((x) => x && { ...x, today: { ...x.today, viewings: x.today.viewings.filter((v) => v.id !== id) } });
+  }
+
+  async function saveGoal(v: number | null) {
+    const r = await fetch("/api/goal", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthlyCommission: v }),
+    });
+    const d = await r.json();
+    if (r.ok) setO((x) => x && { ...x, goal: { target: d.monthlyCommission } });
   }
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
@@ -94,6 +114,8 @@ export default function OverviewPage() {
           </ol>
         </section>
       )}
+
+      {!empty && <GoalCard target={o.goal.target} achieved={o.money.commissionMonth} onSave={saveGoal} />}
 
       <section className="kpis">
         <Link href="/dashboard/listings" className="kpi">
@@ -210,33 +232,41 @@ export default function OverviewPage() {
         </section>
       </div>
 
-      {o.recentListings.length > 0 && (
-        <section className="card">
-          <div className="card-head">
-            <h2>Сүүлд шинэчилсэн зарууд</h2>
-            <Link href="/dashboard/listings" className="muted small">Бүгдийг харах →</Link>
+      <div className="grid2 top">
+        <TasksCard initial={o.tasks} openCount={o.tasksOpen} />
+        <ActivityCard items={o.activity} />
+      </div>
+
+      {!empty && (
+        <>
+          <HealthCard rows={o.health} />
+
+          <div className="grid2">
+            <MonthsChart months={o.months} />
+            <FunnelCard funnel={o.funnel} conversion={o.conversion} sources={o.sources} />
           </div>
-          <ul className="mini-listings">
-            {o.recentListings.map((l) => (
-              <li key={l.id}>
-                <Link href={`/dashboard/listings/${l.id}`}>
-                  {l.images[0] ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/api/uploads/${l.images[0]}`} alt="" />
-                  ) : (
-                    <span className="noimg-sm"><Icon name="building" /></span>
-                  )}
-                  <div>
-                    <strong>{l.title}</strong>
-                    <span className="muted small">{formatPrice(l.price, l.currency) || "Үнэ тодорхойгүй"}</span>
-                    <span className={`status s-${l.status}`}>{STATUS_LABEL[l.status]}</span>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+
+          <section className="stat-strip" aria-label="Нэмэлт үзүүлэлт">
+            <div>
+              <span className="kpi-label">Зарах дундаж хугацаа</span>
+              <strong>{o.stats.avgDaysToSell === null ? "—" : `${o.stats.avgDaysToSell} хоног`}</strong>
+            </div>
+            <div>
+              <span className="kpi-label">Нэг гэрээний дундаж шимтгэл</span>
+              <strong>{moneyShort(o.stats.avgCommission)}</strong>
+            </div>
+            <div>
+              <span className="kpi-label">Холбоос нээсэн (7 хоног)</span>
+              <strong>{o.stats.viewsWeek}</strong>
+            </div>
+            <div>
+              <span className="kpi-label">Болсон үзлэг (энэ сар)</span>
+              <strong>{o.stats.viewingsMonth}</strong>
+            </div>
+          </section>
+        </>
       )}
+
     </div>
   );
 }

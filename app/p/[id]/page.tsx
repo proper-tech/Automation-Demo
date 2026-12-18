@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { getListing } from "@/lib/listings";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL } from "@/lib/postText";
-import { getAgent } from "@/lib/session";
+import { countView } from "@/lib/insights";
+import { currentAgent, getAgent } from "@/lib/session";
 
 // Public page an agent sends to clients (Messenger, Viber, SMS). Drafts are not shown.
 async function load(id: string) {
@@ -31,6 +32,8 @@ export default async function PublicListing({ params }: { params: Promise<{ id: 
     );
   }
   const { listing: l, agent } = data;
+  // Count client visits for the agent's "link views" stats; the agent's own visits don't count.
+  if ((await currentAgent())?.id !== l.ownerId) await countView(l.id).catch(() => undefined);
   const name = agent?.name || l.agentName;
   const phone = agent?.phone || l.agentPhone;
   const facts = [
