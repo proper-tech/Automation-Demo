@@ -157,12 +157,16 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
     setBusy("upload");
     setMsg(null);
     try {
-      const fd = new FormData();
-      files.forEach((file) => fd.append("images", file));
-      const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      setImages((prev) => [...prev, ...data.names].slice(0, MAX_IMAGES));
+      // One photo per request, shrunk in the browser when large: hosts such as Vercel
+      // refuse request bodies over ~4.5 MB.
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("images", await shrinkPhoto(file));
+        const res = await fetch("/api/uploads", { method: "POST", body: fd });
+        const data = await res.json().catch(() => ({ error: `Алдаа (${res.status})` }));
+        if (!res.ok) throw new Error(data.error);
+        setImages((prev) => [...prev, ...data.names].slice(0, MAX_IMAGES));
+      }
     } catch (e) {
       setMsg({ ok: false, text: `Зураг оруулж чадсангүй: ${(e as Error).message}` });
     } finally {
@@ -618,4 +622,23 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
       </div>
     </div>
   );
+}
+
+// Photos over 3 MB are resized to at most 2560 px and saved as JPEG before upload.
+async function shrinkPhoto(file: File): Promise<File> {
+  if (file.size <= 3 * 1024 * 1024 || file.type === "image/gif") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+    if (!blob) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
 }

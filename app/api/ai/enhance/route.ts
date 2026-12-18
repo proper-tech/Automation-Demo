@@ -1,5 +1,5 @@
-import { existingUploads } from "@/lib/ai";
 import { enhancePhoto } from "@/lib/enhance";
+import { ownedPhotos } from "@/lib/listings";
 import { requireAgent } from "@/lib/session";
 
 export const maxDuration = 60;
@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   if (agent instanceof Response) return agent;
   try {
     const body = await req.json();
-    const names = await existingUploads(body.images);
+    const names = await ownedPhotos(agent.id, body.images);
     if (names.length === 0) return Response.json({ error: "Зураг олдсонгүй" }, { status: 400 });
     const listingId = typeof body.listingId === "string" ? body.listingId : null;
     const images = [];

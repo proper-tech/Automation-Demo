@@ -1,10 +1,10 @@
-import { existingUploads } from "@/lib/ai";
 import {
   checkImages,
   createListing,
   deleteListing,
   getListing,
   MAX_IMAGES,
+  ownedPhotos,
   sanitize,
   saveImages,
   updateListing,
@@ -45,7 +45,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (req.headers.get("content-type")?.includes("application/json")) {
       fields = await req.json();
       // Full photo list as upload names (order = order on Facebook).
-      if (Array.isArray(fields.images)) images = (await existingUploads(fields.images)).slice(0, MAX_IMAGES);
+      if (Array.isArray(fields.images)) images = (await ownedPhotos(current.ownerId, fields.images)).slice(0, MAX_IMAGES);
     } else {
       const form = await req.formData();
       fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
@@ -60,7 +60,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       }
       const bad = checkImages(files);
       if (bad) return Response.json({ error: bad }, { status: 400 });
-      images = [...keep, ...(await saveImages(files))];
+      images = [...keep, ...(await saveImages(current.ownerId, files))];
     }
     // The automation may only change the status.
     const patch = who.automation ? sanitize({ status: fields.status }) : sanitize(fields);

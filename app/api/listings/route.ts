@@ -1,5 +1,4 @@
-import { existingUploads } from "@/lib/ai";
-import { checkImages, createListing, listListings, MAX_IMAGES, sanitize, saveImages } from "@/lib/listings";
+import { checkImages, createListing, listListings, MAX_IMAGES, ownedPhotos, sanitize, saveImages } from "@/lib/listings";
 import { caller, requireAgent, unauthorized } from "@/lib/session";
 
 // GET /api/listings?status=ready&q=...  → { listings: Listing[] }
@@ -42,8 +41,8 @@ export async function POST(req: Request) {
     input.agentName ||= agent.name;
     input.agentPhone ||= agent.phone;
 
-    const uploaded = await existingUploads(fields.images);
-    const images = [...uploaded, ...(await saveImages(files))].slice(0, MAX_IMAGES);
+    const uploaded = await ownedPhotos(agent.id, fields.images);
+    const images = [...uploaded, ...(await saveImages(agent.id, files))].slice(0, MAX_IMAGES);
     const listing = await createListing(agent.id, input, images);
     return Response.json({ listing }, { status: 201 });
   } catch (e) {
