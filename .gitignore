@@ -6,3 +6,7 @@ next-env.d.ts
 .env
 # Agent dashboard listings and photos (local file store)
 /data
+
+# Playwright output
+/test-results
+/playwright-report
