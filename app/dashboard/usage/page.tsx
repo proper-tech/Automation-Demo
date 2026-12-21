@@ -22,8 +22,8 @@ type Usage = {
 };
 
 const LABEL: Record<string, string> = {
-  describe: "✍️ AI тайлбар бичих",
-  enhance: "✨ Зураг гэрэлтүүлэх",
+  describe: "AI тайлбар бичих",
+  enhance: "Зураг гэрэлтүүлэх",
 };
 
 export default function UsagePage() {
@@ -99,7 +99,7 @@ export default function UsagePage() {
           </tbody>
         </table>
         {u.savedByCache > 0 && (
-          <p className="hint">♻️ {u.savedByCache} удаа өмнөх үр дүнг дахин ашигласан тул кредит зарцуулаагүй.</p>
+          <p className="hint">{u.savedByCache} удаа өмнөх үр дүнг дахин ашигласан тул кредит зарцуулаагүй.</p>
         )}
       </section>
 

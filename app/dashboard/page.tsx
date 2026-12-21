@@ -8,6 +8,26 @@ import { moneyShort, timeOf, dateTime } from "@/lib/format";
 import { STATUS_LABEL, formatPrice } from "@/lib/postText";
 import { Icon } from "./Icon";
 import { CountUp, StatusBar } from "./motion";
+import RollCount from "../components/reactbits/CountUp";
+import Magnet from "../components/reactbits/Magnet";
+import SpotlightCard from "../components/reactbits/SpotlightCard";
+
+// Brass light that follows the mouse over a KPI tile (React Bits SpotlightCard).
+function Spot({ children, dark }: { children: React.ReactNode; dark?: boolean }) {
+  return (
+    <SpotlightCard
+      className="kpi-spot"
+      theme={dark ? "dark" : "light"}
+      spotlightColor="#b48a45"
+      intensity={dark ? 0.22 : 0.5}
+      spotlightSize={220}
+      borderGlow={0.8}
+      style={{ "--spotlight-card-surface": "transparent", "--spotlight-card-shadow": "none" } as React.CSSProperties}
+    >
+      {children}
+    </SpotlightCard>
+  );
+}
 
 type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; clientId: string; clientName: string; clientPhone: string };
 type Overview = {
@@ -73,9 +93,11 @@ export default function OverviewPage() {
           <Link href="/dashboard/clients?new=1" className="btn ghost">
             <Icon name="users" /> Үйлчлүүлэгч нэмэх
           </Link>
-          <Link href="/dashboard/listings/new" className="btn primary">
-            <Icon name="plus" /> Шинэ зар
-          </Link>
+          <Magnet padding={40} magnetStrength={4} maxOffset={8}>
+            <Link href="/dashboard/listings/new" className="btn primary">
+              <Icon name="plus" /> Шинэ зар
+            </Link>
+          </Magnet>
         </div>
       </header>
 
@@ -97,28 +119,37 @@ export default function OverviewPage() {
       )}
 
       <section className="kpis">
-        <Link href="/dashboard/listings" className="kpi">
-          <span className="kpi-label">Идэвхтэй зар</span>
-          <strong><CountUp value={o.counts.activeListings} /></strong>
-          <span className="kpi-sub">{o.counts.draft} ноорог · {o.counts.posted} нийтэлсэн</span>
-        </Link>
-        <Link href="/dashboard/clients" className="kpi">
-          <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
-          <strong><CountUp value={o.counts.openClients} /></strong>
-          <span className="kpi-sub">Энэ долоо хоногт +{o.counts.newClientsWeek}</span>
-        </Link>
-        <Link href="/dashboard/viewings" className="kpi">
-          <span className="kpi-label">Үзлэг (7 хоногт)</span>
-          <strong><CountUp value={o.counts.viewingsWeek} /></strong>
-          <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
-        </Link>
-        <div className="kpi accent">
-          <span className="kpi-label">Энэ сарын шимтгэл</span>
-          <strong><CountUp value={o.money.commissionMonth} format={moneyShort} /></strong>
-          <span className="kpi-sub">
-            Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ
-          </span>
-        </div>
+        <Spot>
+          <Link href="/dashboard/listings" className="kpi">
+            <span className="kpi-label">Идэвхтэй зар</span>
+            <strong><RollCount to={o.counts.activeListings} mode="roll" duration={1.2} /></strong>
+            <span className="kpi-sub">{o.counts.draft} ноорог · {o.counts.posted} нийтэлсэн</span>
+          </Link>
+        </Spot>
+        <Spot>
+          <Link href="/dashboard/clients" className="kpi">
+            <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
+            <strong><RollCount to={o.counts.openClients} mode="roll" duration={1.2} delay={0.08} /></strong>
+            <span className="kpi-sub">Энэ долоо хоногт +{o.counts.newClientsWeek}</span>
+          </Link>
+        </Spot>
+        <Spot>
+          <Link href="/dashboard/viewings" className="kpi">
+            <span className="kpi-label">Үзлэг (7 хоногт)</span>
+            <strong><RollCount to={o.counts.viewingsWeek} mode="roll" duration={1.2} delay={0.16} /></strong>
+            <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
+          </Link>
+        </Spot>
+        <Spot dark>
+          <div className="kpi accent">
+            <span className="kpi-label">Энэ сарын шимтгэл</span>
+            {/* Money keeps the local counter: React Bits CountUp can't print "1,2 сая ₮". */}
+            <strong><CountUp value={o.money.commissionMonth} format={moneyShort} /></strong>
+            <span className="kpi-sub">
+              Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ
+            </span>
+          </div>
+        </Spot>
       </section>
 
       {o.counts.draft + o.counts.ready + o.counts.posted + o.counts.sold > 0 && (
@@ -229,6 +260,7 @@ export default function OverviewPage() {
             <h2>Сүүлд шинэчилсэн зарууд</h2>
             <Link href="/dashboard/listings" className="muted small">Бүгдийг харах</Link>
           </div>
+          {/* Expanding cards: on wide screens with a mouse, the hovered card widens and shows its photo. */}
           <ul className="mini-listings">
             {o.recentListings.map((l) => (
               <li key={l.id}>

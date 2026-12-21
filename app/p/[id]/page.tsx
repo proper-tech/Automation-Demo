@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getListing } from "@/lib/listings";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL } from "@/lib/postText";
 import { getAgent } from "@/lib/session";
+import { Icon } from "@/app/dashboard/Icon";
 
 // Public page an agent sends to clients (Messenger, Viber, SMS). Drafts are not shown.
 async function load(id: string) {
@@ -82,7 +83,7 @@ export default async function PublicListing({ params }: { params: Promise<{ id: 
               <strong>{name}</strong>
               {agent?.agency && <span className="muted small">{agent.agency}</span>}
             </div>
-            {phone && <a className="btn primary big-call" href={`tel:${phone}`}>📞 {phone}</a>}
+            {phone && <a className="btn primary big-call" href={`tel:${phone}`}><Icon name="phone" /> {phone}</a>}
           </footer>
         )}
       </article>
