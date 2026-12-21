@@ -160,6 +160,7 @@ export default function ListingsPage() {
 
       {justSaved && (
         <SavedCard
+          id={justSaved.id}
           sent={justSaved.sent}
           title={all.find((l) => l.id === justSaved.id)?.title ?? ""}
           onClose={() => setJustSaved(null)}
@@ -274,6 +275,11 @@ export default function ListingsPage() {
                     <Icon name="check" size={14} /> Гарсан{l.postedAt ? ` · ${shortDate(l.postedAt)}` : ""}
                   </span>
                 )}
+                {(l.status === "ready" || l.status === "posted") && (
+                  <Link href={`/dashboard/listings/${l.id}/share`} className="btn primary sm">
+                    <Icon name="share" size={14} /> Хуваалцах
+                  </Link>
+                )}
                 {l.status === "sold" && (
                   <button className="btn ghost sm" onClick={() => publish(l)}>
                     Дахин зарах
@@ -384,7 +390,7 @@ function SoldDialog({
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("mn-MN", { month: "short", day: "numeric" });
 
 // Shown right after saving, so the agent knows what happens next without asking anyone.
-function SavedCard({ sent, title, onClose }: { sent: boolean; title: string; onClose: () => void }) {
+function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; title: string; onClose: () => void }) {
   return (
     <section className={sent ? "card saved-card sent" : "card saved-card"} role="status">
       <button className="saved-close" onClick={onClose} aria-label="Хаах">×</button>
@@ -394,13 +400,13 @@ function SavedCard({ sent, title, onClose }: { sent: boolean; title: string; onC
           {title && <p className="muted">{title}</p>}
           <ol className="journey-steps">
             <li className="done"><span className="n"><Icon name="check" size={16} /></span><div><strong>Хадгалагдсан</strong><span>Таны зар системд орсон.</span></div></li>
-            <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Facebook, Instagram-д гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 30 минутын дотор. Та юу ч хийх шаардлагагүй.</span></div></li>
-            <li><span className="n">3</span><div><strong>Гарсны дараа</strong><span>Энд «Facebook-т гарсан» гэж харагдана. Үнэ өөрчилбөл пост өөрөө шинэчлэгдэнэ, зарагдсан гэж тэмдэглэвэл пост устна.</span></div></li>
+            <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Facebook, Instagram-д гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 30 минутын дотор.</span></div></li>
+            <li><span className="n">3</span><div><strong>Бүлгүүдэд хуваалцах</strong><span>Өөрийн Facebook-ээс зар тавьдаг бүлгүүддээ хуваалцана. Зураг, текст нь бэлэн.</span></div></li>
           </ol>
           <p className="warn-line"><Icon name="alert" size={16} /> «Гараар пост» хэсгээс дахин пост хийх хэрэггүй. Нэг зар хоёр удаа гарна.</p>
           <div className="saved-actions">
-            <Link href="/dashboard/listings/new" className="btn primary"><Icon name="plus" /> Дахин шинэ зар оруулах</Link>
-            <Link href="/dashboard" className="btn ghost">Нүүр хуудас</Link>
+            <Link href={`/dashboard/listings/${id}/share`} className="btn primary"><Icon name="share" /> Одоо бүлгүүдэд хуваалцах</Link>
+            <Link href="/dashboard/listings/new" className="btn ghost"><Icon name="plus" /> Дахин шинэ зар оруулах</Link>
           </div>
         </>
       ) : (

@@ -15,6 +15,7 @@ import { MenuMorph } from "./motion";
 const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
   { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
   { href: "/dashboard/listings", label: "Миний зарууд", icon: "building" },
+  { href: "/dashboard/groups", label: "Миний бүлгүүд", icon: "share" },
   { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" },
   { href: "/dashboard/viewings", label: "Үзлэгүүд", icon: "calendar" },
 ];

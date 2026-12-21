@@ -1,6 +1,7 @@
 import { listClients, listViewings } from "@/lib/crm";
 import { listListings } from "@/lib/listings";
 import { requireAgent } from "@/lib/session";
+import { dailyTask, listGroups, listShares } from "@/lib/sharing";
 
 // GET → everything the overview page needs for the logged-in agent, in one call.
 // ?tz=<minutes from getTimezoneOffset()> so "today" means the agent's own day.
@@ -16,10 +17,12 @@ export async function GET(req: Request) {
   const monthKey = localNow.toISOString().slice(0, 7);
   const yearKey = localNow.toISOString().slice(0, 4);
 
-  const [listings, clients, viewings] = await Promise.all([
+  const [listings, clients, viewings, groups, shares] = await Promise.all([
     listListings({ ownerId: agent.id }),
     listClients(agent.id),
     listViewings(agent.id),
+    listGroups(agent.id),
+    listShares(agent.id),
   ]);
   const byId = Object.fromEntries(listings.map((l) => [l.id, l]));
   const clientById = Object.fromEntries(clients.map((c) => [c.id, c]));
@@ -69,5 +72,6 @@ export async function GET(req: Request) {
       .filter((v) => v.status === "scheduled" && t(v.at) >= dayEnd && t(v.at) < weekEnd)
       .map(viewingRow),
     recentListings: listings.slice(0, 4),
+    sharing: dailyTask(listings, groups, shares, dayStart),
   });
 }

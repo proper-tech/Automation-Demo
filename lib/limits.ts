@@ -35,6 +35,10 @@ export const LIMITS = {
   link: 2000,
   token: 2000,
 
+  // Facebook groups for sharing
+  groupName: 80,
+  groupsPerAgent: 50,
+
   // Search boxes and small numeric fields
   search: 60,
   commissionPct: 5,
