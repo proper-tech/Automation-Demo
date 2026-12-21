@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LIMITS } from "@/lib/limits";
 
 type Page = {
   id: string;
@@ -485,6 +486,7 @@ export default function Home() {
               placeholder="EAAG..."
               value={token}
               onChange={(e) => setToken(e.target.value)}
+              maxLength={LIMITS.token}
               spellCheck={false}
             />
             <div className="row">
@@ -564,12 +566,14 @@ export default function Home() {
             placeholder="Юу бичих вэ?"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
+            maxLength={LIMITS.postMessage}
           />
           <input
             type="url"
-            placeholder="Линк (заавал биш) — https://..."
+            placeholder="Линк (заавал биш): https://..."
             value={link}
             onChange={(e) => setLink(e.target.value)}
+            maxLength={LIMITS.link}
           />
           {images.length > 0 && link && (
             <p className="muted small">Зурагтай пост дээр линк нь текстийн төгсгөлд нэмэгдэнэ.</p>
@@ -647,7 +651,7 @@ export default function Home() {
                   {r.text}{" "}
                   {r.url && (
                     <a href={r.url} target="_blank" rel="noreferrer">
-                      Facebook дээр нээх →
+                      Facebook дээр нээх
                     </a>
                   )}
                 </li>
@@ -713,7 +717,7 @@ export default function Home() {
 
 
       <footer className="muted small">
-        Токенууд серверт хадгалагдахгүй — зөвхөн Facebook руу дамжуулагдана.
+        Токенууд серверт хадгалагдахгүй, зөвхөн Facebook руу дамжуулагдана.
       </footer>
     </main>
   );

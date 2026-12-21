@@ -7,6 +7,7 @@ import { STAGE_LABEL } from "@/lib/crmLabels";
 import { moneyShort, timeOf, dateTime } from "@/lib/format";
 import { STATUS_LABEL, formatPrice } from "@/lib/postText";
 import { Icon } from "./Icon";
+import { CountUp, StatusBar } from "./motion";
 
 type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; clientId: string; clientName: string; clientPhone: string };
 type Overview = {
@@ -80,7 +81,7 @@ export default function OverviewPage() {
 
       {empty && (
         <section className="card welcome">
-          <h2>Тавтай морил! Эхлэхдээ эдгээрийг хийгээрэй:</h2>
+          <h2>Тавтай морил. Эхлэхдээ эдгээрийг хийгээрэй:</h2>
           <ol className="startlist">
             <li>
               <Link href="/dashboard/listings/new">Эхний зараа оруулах</Link>: зураг, үнэ, байршил. AI тайлбарыг нь бичиж өгнө.
@@ -98,27 +99,39 @@ export default function OverviewPage() {
       <section className="kpis">
         <Link href="/dashboard/listings" className="kpi">
           <span className="kpi-label">Идэвхтэй зар</span>
-          <strong>{o.counts.activeListings}</strong>
+          <strong><CountUp value={o.counts.activeListings} /></strong>
           <span className="kpi-sub">{o.counts.draft} ноорог · {o.counts.posted} нийтэлсэн</span>
         </Link>
         <Link href="/dashboard/clients" className="kpi">
           <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
-          <strong>{o.counts.openClients}</strong>
+          <strong><CountUp value={o.counts.openClients} /></strong>
           <span className="kpi-sub">Энэ долоо хоногт +{o.counts.newClientsWeek}</span>
         </Link>
         <Link href="/dashboard/viewings" className="kpi">
           <span className="kpi-label">Үзлэг (7 хоногт)</span>
-          <strong>{o.counts.viewingsWeek}</strong>
+          <strong><CountUp value={o.counts.viewingsWeek} /></strong>
           <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
         </Link>
         <div className="kpi accent">
           <span className="kpi-label">Энэ сарын шимтгэл</span>
-          <strong>{moneyShort(o.money.commissionMonth)}</strong>
+          <strong><CountUp value={o.money.commissionMonth} format={moneyShort} /></strong>
           <span className="kpi-sub">
             Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ
           </span>
         </div>
       </section>
+
+      {o.counts.draft + o.counts.ready + o.counts.posted + o.counts.sold > 0 && (
+        <section className="card">
+          <div className="card-head">
+            <h2>Зарын төлөв</h2>
+            <Link href="/dashboard/listings" className="muted small">Бүгдийг харах</Link>
+          </div>
+          <StatusBar
+            segments={(["draft", "ready", "posted", "sold"] as const).map((k) => ({ key: k, label: STATUS_LABEL[k], value: o.counts[k] }))}
+          />
+        </section>
+      )}
 
       <div className="grid2">
         <section className="card">
@@ -182,7 +195,7 @@ export default function OverviewPage() {
         <section className="card">
           <div className="card-head">
             <h2>Ойрын үзлэгүүд</h2>
-            <Link href="/dashboard/viewings" className="muted small">Бүгдийг харах →</Link>
+            <Link href="/dashboard/viewings" className="muted small">Бүгдийг харах</Link>
           </div>
           {o.upcoming.length === 0 ? (
             <p className="empty-line">
@@ -214,7 +227,7 @@ export default function OverviewPage() {
         <section className="card">
           <div className="card-head">
             <h2>Сүүлд шинэчилсэн зарууд</h2>
-            <Link href="/dashboard/listings" className="muted small">Бүгдийг харах →</Link>
+            <Link href="/dashboard/listings" className="muted small">Бүгдийг харах</Link>
           </div>
           <ul className="mini-listings">
             {o.recentListings.map((l) => (

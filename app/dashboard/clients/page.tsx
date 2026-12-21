@@ -8,6 +8,7 @@ import { NEED_LABEL, STAGE_LABEL } from "@/lib/crmLabels";
 import { dateTime, moneyShort } from "@/lib/format";
 import { Icon } from "../Icon";
 import ClientForm from "./ClientForm";
+import { LIMITS } from "@/lib/limits";
 
 const PIPELINE: ClientStage[] = ["new", "contacted", "viewing", "offer", "won", "lost"];
 
@@ -64,7 +65,7 @@ export default function ClientsPage() {
         </div>
         <div className="search">
           <Icon name="search" />
-          <input type="text" placeholder="Нэр, утас, дүүргээр хайх" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input type="text" placeholder="Нэр, утас, дүүргээр хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
         </div>
       </div>
 

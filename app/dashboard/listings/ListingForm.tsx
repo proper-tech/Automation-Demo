@@ -7,6 +7,7 @@ import type { Listing } from "@/lib/listings";
 import { buildPostText, DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
 import { useAgent } from "../AgentContext";
 import { useSpeech } from "./useSpeech";
+import { LIMITS } from "@/lib/limits";
 
 const MAX_IMAGES = 10;
 const DRAFT_KEY = "listing.newDraft";
@@ -414,6 +415,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
               className="bigin"
               value={f.price}
               onChange={set("price")}
+              maxLength={LIMITS.price}
               placeholder="Жишээ: 350000000"
             />
             <select value={f.currency} onChange={set("currency")} className="bigin cur">
@@ -430,7 +432,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
           <div className="cols2">
             <label className="field">
               <span className="q">Дүүрэг</span>
-              <input type="text" list="districts" className="bigin" value={f.district} onChange={set("district")} placeholder="Сонгох эсвэл бичих" />
+              <input type="text" list="districts" className="bigin" value={f.district} onChange={set("district")} maxLength={LIMITS.district} placeholder="Сонгох эсвэл бичих" />
               <datalist id="districts">
                 {DISTRICTS.map((d) => (
                   <option key={d} value={d} />
@@ -439,7 +441,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
             </label>
             <label className="field">
               <span className="q">Талбай (м²)</span>
-              <input type="text" inputMode="decimal" className="bigin" value={f.areaSqm} onChange={set("areaSqm")} placeholder="Жишээ: 72" />
+              <input type="text" inputMode="decimal" className="bigin" value={f.areaSqm} onChange={set("areaSqm")} maxLength={LIMITS.areaSqm} placeholder="Жишээ: 72" />
             </label>
           </div>
 
@@ -471,15 +473,15 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
             <div className="cols2">
               <label className="field">
                 <span className="q">Хаяг</span>
-                <input type="text" className="bigin" value={f.address} onChange={set("address")} placeholder="Хороо, байр" />
+                <input type="text" className="bigin" value={f.address} onChange={set("address")} maxLength={LIMITS.address} placeholder="Хороо, байр" />
               </label>
               <label className="field">
                 <span className="q">Давхар</span>
-                <input type="text" className="bigin" value={f.floor} onChange={set("floor")} placeholder="Жишээ: 8/16" />
+                <input type="text" className="bigin" value={f.floor} onChange={set("floor")} maxLength={LIMITS.floor} placeholder="Жишээ: 8/16" />
               </label>
               <label className="field">
                 <span className="q">Ашиглалтад орсон он</span>
-                <input type="text" inputMode="numeric" className="bigin" value={f.yearBuilt} onChange={set("yearBuilt")} />
+                <input type="text" inputMode="numeric" className="bigin" value={f.yearBuilt} onChange={set("yearBuilt")} maxLength={LIMITS.yearBuilt} />
               </label>
               {f.propertyType !== "land" && (
                 <div className="field">
@@ -513,7 +515,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
 
           <label className="field">
             <span className="q">Гарчиг</span>
-            <input type="text" className="bigin" value={f.title} onChange={set("title")} placeholder={autoTitle(f) || "Жишээ: Зайсанд 3 өрөө байр"} />
+            <input type="text" className="bigin" value={f.title} onChange={set("title")} maxLength={LIMITS.title} placeholder={autoTitle(f) || "Жишээ: Зайсанд 3 өрөө байр"} />
           </label>
           <label className="field">
             <span className="q">
@@ -528,7 +530,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
                 </button>
               )}
             </span>
-            <textarea rows={8} className="bigin" value={f.description} onChange={set("description")} placeholder="Байрныхаа тухай өөрийнхөөрөө бичих эсвэл ярьж оруулах" />
+            <textarea rows={8} className="bigin" value={f.description} onChange={set("description")} maxLength={LIMITS.description} placeholder="Байрныхаа тухай өөрийнхөөрөө бичих эсвэл ярьж оруулах" />
           </label>
           {speech.listening && <p className="hint">🎙 Сонсож байна… ярьж дуусаад «Зогсоох» дарна уу.</p>}
           {speech.error && <p className="err">{speech.error}</p>}

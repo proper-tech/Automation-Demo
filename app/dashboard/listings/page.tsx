@@ -7,6 +7,7 @@ import type { Listing, Status } from "@/lib/listings";
 import { moneyShort } from "@/lib/format";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
 import { Icon } from "../Icon";
+import { LIMITS } from "@/lib/limits";
 
 const FILTERS: { key: Status | "all"; label: string }[] = [
   { key: "all", label: "Бүгд" },
@@ -117,7 +118,7 @@ export default function ListingsPage() {
         </div>
         <div className="search">
           <Icon name="search" />
-          <input type="text" placeholder="Гарчиг, дүүрэг, хаягаар хайх" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input type="text" placeholder="Гарчиг, дүүрэг, хаягаар хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
         </div>
       </div>
 
@@ -252,12 +253,12 @@ function SoldDialog({
         <p className="muted">{listing.title}</p>
         <label className="field">
           <span>{listing.dealType === "rent" ? "Тохирсон сарын түрээс" : "Зарагдсан үнэ"}</span>
-          <input type="text" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <input type="text" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} maxLength={LIMITS.price} />
           <small className="muted">{moneyShort(n(price), listing.currency)}</small>
         </label>
         <label className="field">
           <span>Таны шимтгэл (%)</span>
-          <input type="text" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} />
+          <input type="text" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} maxLength={LIMITS.commissionPct} />
         </label>
         {commission !== null && (
           <p className="commission">

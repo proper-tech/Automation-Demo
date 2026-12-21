@@ -5,6 +5,7 @@ import type { Client } from "@/lib/crm";
 import { NEED_LABEL, SOURCES, STAGE_LABEL } from "@/lib/crmLabels";
 import { fromLocalInput, inDays, moneyShort, toLocalInput } from "@/lib/format";
 import { PROPERTY_LABEL } from "@/lib/postText";
+import { LIMITS } from "@/lib/limits";
 
 const DISTRICTS = ["Баянгол", "Баянзүрх", "Сонгинохайрхан", "Сүхбаатар", "Хан-Уул", "Чингэлтэй", "Налайх"];
 
@@ -53,11 +54,11 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
     <form onSubmit={save} className="form-grid">
       <label className="field">
         <span>Нэр *</span>
-        <input type="text" value={f.name} onChange={set("name")} autoFocus required />
+        <input type="text" value={f.name} onChange={set("name")} maxLength={LIMITS.clientName} autoFocus required />
       </label>
       <label className="field">
         <span>Утас</span>
-        <input type="text" inputMode="tel" value={f.phone} onChange={set("phone")} />
+        <input type="text" inputMode="tel" value={f.phone} onChange={set("phone")} maxLength={LIMITS.phone} />
       </label>
       <div className="field span-all">
         <span>Юу хайж байна вэ?</span>
@@ -80,19 +81,19 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
       </label>
       <label className="field">
         <span>{f.need === "rent" ? "Сарын төсөв" : f.need === "sell" || f.need === "let" ? "Хүсч буй үнэ" : "Төсөв"}</span>
-        <input type="text" inputMode="numeric" value={f.budget} onChange={set("budget")} placeholder="Жишээ: 300000000" />
+        <input type="text" inputMode="numeric" value={f.budget} onChange={set("budget")} maxLength={LIMITS.budget} placeholder="Жишээ: 300000000" />
         {f.budget && Number.isFinite(budgetNum) && <small className="muted">{moneyShort(budgetNum)}</small>}
       </label>
       <label className="field">
         <span>Дүүрэг</span>
-        <input type="text" list="client-districts" value={f.district} onChange={set("district")} />
+        <input type="text" list="client-districts" value={f.district} onChange={set("district")} maxLength={LIMITS.district} />
         <datalist id="client-districts">
           {DISTRICTS.map((d) => <option key={d} value={d} />)}
         </datalist>
       </label>
       <label className="field">
         <span>Өрөө</span>
-        <input type="text" inputMode="numeric" value={f.rooms} onChange={set("rooms")} />
+        <input type="text" inputMode="numeric" value={f.rooms} onChange={set("rooms")} maxLength={LIMITS.rooms} />
       </label>
       <label className="field">
         <span>Үе шат</span>
@@ -121,7 +122,7 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
       {!client && (
         <label className="field span-all">
           <span>Тэмдэглэл</span>
-          <textarea rows={3} value={f.note} onChange={set("note")} placeholder="Жишээ: 2 хүүхэдтэй, сургуулийн ойр байр хайж байгаа" />
+          <textarea rows={3} value={f.note} onChange={set("note")} maxLength={LIMITS.clientNote} placeholder="Жишээ: 2 хүүхэдтэй, сургуулийн ойр байр хайж байгаа" />
         </label>
       )}
       {err && <p className="note err-note span-all">{err}</p>}

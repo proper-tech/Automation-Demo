@@ -2,6 +2,7 @@
 import crypto from "crypto";
 import { isoOrNull, num, pick, readJson, str, update } from "./store";
 import type { Listing } from "./listings";
+import { LIMITS } from "./limits";
 
 export const CLIENT_NEEDS = ["buy", "rent", "sell", "let"] as const;
 export const CLIENT_STAGES = ["new", "contacted", "viewing", "offer", "won", "lost"] as const;
@@ -49,12 +50,12 @@ const PROPERTY_TYPES = ["apartment", "house", "land", "office", "commercial", ""
 function sanitizeClient(input: Record<string, unknown>) {
   const out: Partial<Client> = {};
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
-  if (has("name")) out.name = str(input.name, 100);
-  if (has("phone")) out.phone = str(input.phone, 40);
+  if (has("name")) out.name = str(input.name, LIMITS.clientName);
+  if (has("phone")) out.phone = str(input.phone, LIMITS.phone);
   if (has("need")) out.need = pick(input.need, CLIENT_NEEDS, "buy");
   if (has("propertyType")) out.propertyType = pick(input.propertyType, PROPERTY_TYPES, "");
   if (has("budget")) out.budget = num(input.budget);
-  if (has("district")) out.district = str(input.district, 100);
+  if (has("district")) out.district = str(input.district, LIMITS.district);
   if (has("rooms")) out.rooms = num(input.rooms);
   if (has("stage")) out.stage = pick(input.stage, CLIENT_STAGES, "new");
   if (has("source")) out.source = str(input.source, 60);
@@ -75,7 +76,7 @@ export async function getClient(ownerId: string, id: string) {
 export function createClient(ownerId: string, input: Record<string, unknown>) {
   const data = sanitizeClient(input);
   if (!data.name) throw new Error("Үйлчлүүлэгчийн нэрийг оруулна уу");
-  const note = str(input.note, 2000);
+  const note = str(input.note, LIMITS.clientNote);
   return update<Client, Client>(CLIENTS, (rows) => {
     const now = new Date().toISOString();
     const c: Client = {
@@ -91,7 +92,7 @@ export function createClient(ownerId: string, input: Record<string, unknown>) {
 export function updateClient(ownerId: string, id: string, input: Record<string, unknown>) {
   const data = sanitizeClient(input);
   if ("name" in data && !data.name) throw new Error("Үйлчлүүлэгчийн нэрийг оруулна уу");
-  const note = str(input.note, 2000);
+  const note = str(input.note, LIMITS.clientNote);
   return update<Client, Client | null>(CLIENTS, (rows) => {
     const c = rows.find((x) => x.id === id && x.ownerId === ownerId);
     if (!c) return null;
@@ -148,7 +149,7 @@ export function createViewing(ownerId: string, input: Record<string, unknown>) {
   return update<Viewing, Viewing>(VIEWINGS, (rows) => {
     const v: Viewing = {
       id: crypto.randomUUID(), ownerId, listingId, clientId, at, status: "scheduled",
-      note: str(input.note, 1000), feedback: "", createdAt: new Date().toISOString(),
+      note: str(input.note, LIMITS.viewingNote), feedback: "", createdAt: new Date().toISOString(),
     };
     rows.push(v);
     return v;
@@ -160,8 +161,8 @@ export function updateViewing(ownerId: string, id: string, input: Record<string,
     const v = rows.find((x) => x.id === id && x.ownerId === ownerId);
     if (!v) return null;
     if ("status" in input) v.status = pick(input.status, VIEWING_STATUSES, v.status);
-    if ("feedback" in input) v.feedback = str(input.feedback, 1000);
-    if ("note" in input) v.note = str(input.note, 1000);
+    if ("feedback" in input) v.feedback = str(input.feedback, LIMITS.feedback);
+    if ("note" in input) v.note = str(input.note, LIMITS.viewingNote);
     if ("at" in input) v.at = isoOrNull(input.at) ?? v.at;
     return v;
   });

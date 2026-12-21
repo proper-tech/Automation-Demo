@@ -10,6 +10,7 @@ import { dateTime, inDays, moneyShort } from "@/lib/format";
 import { formatPrice, PROPERTY_LABEL } from "@/lib/postText";
 import { Icon } from "../../Icon";
 import ClientForm from "../ClientForm";
+import { LIMITS } from "@/lib/limits";
 
 type Data = { client: Client; matches: Listing[]; viewings: Viewing[]; titles: Record<string, string> };
 const STAGES: ClientStage[] = ["new", "contacted", "viewing", "offer", "won", "lost"];
@@ -131,7 +132,7 @@ export default function ClientPage() {
                 ? "Энэ үйлчлүүлэгч өөрийн байраа зарах/түрээслүүлэх гэж байна. Түүний байрыг шинэ зар болгон оруулаарай."
                 : "Одоогоор шалгуурт тохирох идэвхтэй зар алга."}
               {(c.need === "sell" || c.need === "let") && (
-                <> <Link href="/dashboard/listings/new">Зар оруулах →</Link></>
+                <> <Link href="/dashboard/listings/new">Зар оруулах</Link></>
               )}
             </p>
           ) : (
@@ -186,7 +187,7 @@ export default function ClientPage() {
             <h2>Тэмдэглэл</h2>
           </div>
           <form onSubmit={addNote} className="note-form">
-            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ярьсан зүйлээ тэмдэглэх: юу хэлсэн, юуг сонирхсон…" />
+            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={LIMITS.clientNote} placeholder="Ярьсан зүйлээ тэмдэглэх: юу хэлсэн, юуг сонирхсон…" />
             <button className="btn primary" disabled={!note.trim()}>Нэмэх</button>
           </form>
           {c.notes.length === 0 ? (
