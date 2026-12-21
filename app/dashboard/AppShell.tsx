@@ -11,15 +11,16 @@ import { Logo } from "../components/Logo";
 import CountUp from "../components/reactbits/CountUp";
 import { MenuMorph } from "./motion";
 
+// Daily work only. Posting is automatic, so the manual poster and the setup pages sit under "Бусад".
 const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
   { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
   { href: "/dashboard/listings", label: "Миний зарууд", icon: "building" },
   { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" },
   { href: "/dashboard/viewings", label: "Үзлэгүүд", icon: "calendar" },
-  { href: "/dashboard/facebook", label: "Facebook пост", icon: "send" },
-  { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
 ];
 const NAV_BOTTOM: typeof NAV = [
+  { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
+  { href: "/dashboard/facebook", label: "Гараар пост", icon: "send" },
   { href: "/dashboard/usage", label: "AI кредит", icon: "spark" },
   { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" },
 ];
@@ -82,10 +83,11 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
             <Logo sub={agent.agency || "Үл хөдлөх хөрөнгө"} />
           </div>
           <Link href="/dashboard/listings/new" className="side-cta">
-            <Icon name="plus" /> Шинэ зар
+            <Icon name="plus" /> Шинэ зар оруулах
           </Link>
           <nav className="side-nav">{NAV.map(link)}</nav>
           <div className="side-foot">
+            <span className="side-group">Бусад</span>
             <nav className="side-nav">{NAV_BOTTOM.map(link)}</nav>
             <div className="me">
               <span className="avatar-sm">{initials}</span>

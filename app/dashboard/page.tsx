@@ -7,9 +7,8 @@ import { STAGE_LABEL } from "@/lib/crmLabels";
 import { moneyShort, timeOf, dateTime } from "@/lib/format";
 import { STATUS_LABEL, formatPrice } from "@/lib/postText";
 import { Icon } from "./Icon";
-import { CountUp, StatusBar } from "./motion";
+import { CountUp } from "./motion";
 import RollCount from "../components/reactbits/CountUp";
-import Magnet from "../components/reactbits/Magnet";
 import SpotlightCard from "../components/reactbits/SpotlightCard";
 
 // Brass light that follows the mouse over a KPI tile (React Bits SpotlightCard).
@@ -93,76 +92,51 @@ export default function OverviewPage() {
           <Link href="/dashboard/clients?new=1" className="btn ghost">
             <Icon name="users" /> Үйлчлүүлэгч нэмэх
           </Link>
-          <Magnet padding={40} magnetStrength={4} maxOffset={8}>
-            <Link href="/dashboard/listings/new" className="btn primary">
-              <Icon name="plus" /> Шинэ зар
-            </Link>
-          </Magnet>
         </div>
       </header>
 
-      {empty && (
-        <section className="card welcome">
-          <h2>Тавтай морил. Эхлэхдээ эдгээрийг хийгээрэй:</h2>
-          <ol className="startlist">
-            <li>
-              <Link href="/dashboard/listings/new">Эхний зараа оруулах</Link>: зураг, үнэ, байршил. AI тайлбарыг нь бичиж өгнө.
-            </li>
-            <li>
-              <Link href="/dashboard/facebook">Facebook хуудсаа холбох</Link>: нэг удаа нэвтэрнэ.
-            </li>
-            <li>
-              <Link href="/dashboard/clients?new=1">Үйлчлүүлэгчдээ бүртгэх</Link>: хэзээ залгахаа сануулна, тохирох байрыг санал болгоно.
-            </li>
+      {/* The main job, front and centre: add a listing, press Publish, the system posts it. */}
+      <section className="card journey">
+        <div className="journey-text">
+          <h2>Зараа Facebook, Instagram-д гаргах</h2>
+          <ol className="journey-steps row">
+            <li><span className="n">1</span><div><strong>Зар оруулах</strong><span>Зураг, үнэ, дүүрэг. 3–4 минут.</span></div></li>
+            <li><span className="n">2</span><div><strong>«Нийтлэх» дарах</strong><span>Сүүлийн алхам дээрх ганц товч.</span></div></li>
+            <li><span className="n">3</span><div><strong>Систем өөрөө нийтэлнэ</strong><span>Facebook хуудас, Instagram-д. Ихэвчлэн 30 минутад.</span></div></li>
           </ol>
-        </section>
-      )}
-
-      <section className="kpis">
-        <Spot>
-          <Link href="/dashboard/listings" className="kpi">
-            <span className="kpi-label">Идэвхтэй зар</span>
-            <strong><RollCount to={o.counts.activeListings} mode="roll" duration={1.2} /></strong>
-            <span className="kpi-sub">{o.counts.draft} ноорог · {o.counts.posted} нийтэлсэн</span>
-          </Link>
-        </Spot>
-        <Spot>
-          <Link href="/dashboard/clients" className="kpi">
-            <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
-            <strong><RollCount to={o.counts.openClients} mode="roll" duration={1.2} delay={0.08} /></strong>
-            <span className="kpi-sub">Энэ долоо хоногт +{o.counts.newClientsWeek}</span>
-          </Link>
-        </Spot>
-        <Spot>
-          <Link href="/dashboard/viewings" className="kpi">
-            <span className="kpi-label">Үзлэг (7 хоногт)</span>
-            <strong><RollCount to={o.counts.viewingsWeek} mode="roll" duration={1.2} delay={0.16} /></strong>
-            <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
-          </Link>
-        </Spot>
-        <Spot dark>
-          <div className="kpi accent">
-            <span className="kpi-label">Энэ сарын шимтгэл</span>
-            {/* Money keeps the local counter: React Bits CountUp can't print "1,2 сая ₮". */}
-            <strong><CountUp value={o.money.commissionMonth} format={moneyShort} /></strong>
-            <span className="kpi-sub">
-              Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ
-            </span>
-          </div>
-        </Spot>
+        </div>
+        <Link href="/dashboard/listings/new" className="btn primary journey-cta">
+          <Icon name="plus" /> Шинэ зар оруулах
+        </Link>
       </section>
 
-      {o.counts.draft + o.counts.ready + o.counts.posted + o.counts.sold > 0 && (
-        <section className="card">
-          <div className="card-head">
-            <h2>Зарын төлөв</h2>
-            <Link href="/dashboard/listings" className="muted small">Бүгдийг харах</Link>
-          </div>
-          <StatusBar
-            segments={(["draft", "ready", "posted", "sold"] as const).map((k) => ({ key: k, label: STATUS_LABEL[k], value: o.counts[k] }))}
-          />
+      {/* Where each listing is right now, in plain words. Each tile opens the matching list. */}
+      {!empty && (
+        <section className="status-tiles">
+          <Link href="/dashboard/listings?status=draft" className="status-tile s-draft">
+            <strong>{o.counts.draft}</strong>
+            <span>Ноорог</span>
+            <small>{o.counts.draft ? "Дуусгаад «Нийтлэх» дарна уу" : "Дутуу зар алга"}</small>
+          </Link>
+          <Link href="/dashboard/listings?status=ready" className="status-tile s-ready">
+            <strong>{o.counts.ready}</strong>
+            <span>Удахгүй нийтлэгдэнэ</span>
+            <small>Систем өөрөө нийтэлнэ</small>
+          </Link>
+          <Link href="/dashboard/listings?status=posted" className="status-tile s-posted">
+            <strong>{o.counts.posted}</strong>
+            <span>Facebook-т гарсан</span>
+            <small>Одоо харагдаж байгаа</small>
+          </Link>
+          <Link href="/dashboard/listings?status=sold" className="status-tile s-sold">
+            <strong>{o.counts.sold}</strong>
+            <span>Зарагдсан</span>
+            <small>Пост нь автоматаар устна</small>
+          </Link>
         </section>
       )}
+
+
 
       <div className="grid2">
         <section className="card">
@@ -253,6 +227,40 @@ export default function OverviewPage() {
           </div>
         </section>
       </div>
+
+      <section className="kpis">
+        <Spot>
+          <Link href="/dashboard/listings" className="kpi">
+            <span className="kpi-label">Идэвхтэй зар</span>
+            <strong><RollCount to={o.counts.activeListings} mode="roll" duration={1.2} /></strong>
+            <span className="kpi-sub">{o.counts.draft} ноорог · {o.counts.posted} нийтэлсэн</span>
+          </Link>
+        </Spot>
+        <Spot>
+          <Link href="/dashboard/clients" className="kpi">
+            <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
+            <strong><RollCount to={o.counts.openClients} mode="roll" duration={1.2} delay={0.08} /></strong>
+            <span className="kpi-sub">Энэ долоо хоногт +{o.counts.newClientsWeek}</span>
+          </Link>
+        </Spot>
+        <Spot>
+          <Link href="/dashboard/viewings" className="kpi">
+            <span className="kpi-label">Үзлэг (7 хоногт)</span>
+            <strong><RollCount to={o.counts.viewingsWeek} mode="roll" duration={1.2} delay={0.16} /></strong>
+            <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
+          </Link>
+        </Spot>
+        <Spot dark>
+          <div className="kpi accent">
+            <span className="kpi-label">Энэ сарын шимтгэл</span>
+            {/* Money keeps the local counter: React Bits CountUp can't print "1,2 сая ₮". */}
+            <strong><CountUp value={o.money.commissionMonth} format={moneyShort} /></strong>
+            <span className="kpi-sub">
+              Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ
+            </span>
+          </div>
+        </Spot>
+      </section>
 
       {o.recentListings.length > 0 && (
         <section className="card">

@@ -787,3 +787,64 @@ button:not(:disabled):active, .btn:active, .btn-sm:active, .side-cta:active { tr
 .bot-problems { margin: 0 0 10px; padding-left: 18px; color: var(--err); font-size: 13px; }
 .card h2 .check { font-size: inherit; }
 .field input[type="number"] { font: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+
+/* ---- Plain flow for older, non-technical agents ----
+   Bigger base text, one clear next step per screen, and the "automatic posting" story told everywhere. */
+body { font-size: 16px; }
+.btn.sm, .btn-sm { font-size: 14px; padding: 8px 12px; }
+.hint { font-size: 15px; }
+
+.side-group { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #8fa19a; padding: 4px 12px 2px; }
+
+.journey { display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.journey h2 { font-size: 20px; margin-bottom: 14px; }
+.journey-text { flex: 1 1 520px; min-width: 0; }
+.journey-cta { font-size: 18px; padding: 16px 26px; border-radius: 12px; white-space: nowrap; }
+.journey-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.journey-steps.row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .journey-steps.row { grid-template-columns: 1fr; } .journey-cta { width: 100%; justify-content: center; } }
+.journey-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.journey-steps .n { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--card); border: 2px solid var(--accent); color: var(--accent); font-weight: 700; }
+.journey-steps li > div { display: flex; flex-direction: column; gap: 2px; }
+.journey-steps strong { font-size: 16px; }
+.journey-steps span:not(.n) { color: var(--muted); font-size: 15px; }
+.journey-steps li.done .n { background: var(--ok); border-color: var(--ok); color: #fff; }
+.journey-steps li.now .n { background: var(--amber); border-color: var(--amber); color: #fff; }
+
+.status-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+@media (max-width: 900px) { .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.status-tile { display: flex; flex-direction: column; gap: 2px; padding: 16px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--line); color: var(--text); text-decoration: none; }
+.status-tile:hover { border-color: var(--accent); }
+.status-tile strong { font-size: 32px; line-height: 1.1; }
+.status-tile span { font-weight: 600; }
+.status-tile small { color: var(--muted); font-size: 14px; }
+.status-tile.s-draft { border-top-color: #9ca3af; }
+.status-tile.s-ready { border-top-color: var(--amber); }
+.status-tile.s-posted { border-top-color: #1877f2; }
+.status-tile.s-sold { border-top-color: var(--ok); }
+
+.state-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; padding: 7px 12px; border-radius: 999px; }
+.state-pill.wait { background: #fef3c7; color: #92400e; }
+.state-pill.done { background: #dbeafe; color: #1e40af; }
+
+.saved-card { position: relative; border: 2px solid var(--ok); }
+.saved-card h2 { font-size: 20px; color: var(--ok); padding-right: 32px; margin: 0; }
+.saved-card.sent h2 { margin-bottom: 6px; }
+.saved-card .journey-steps { margin: 16px 0; }
+.saved-close { position: absolute; top: 8px; right: 10px; background: none; border: none; font-size: 26px; line-height: 1; color: var(--muted); cursor: pointer; padding: 4px 8px; }
+.saved-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.warn-line { display: flex; gap: 8px; align-items: flex-start; color: var(--amber); font-weight: 600; margin: 0 0 14px; }
+.warn-note { background: color-mix(in srgb, var(--amber) 12%, var(--card)); border-color: var(--amber); margin-bottom: 16px; }
+
+.publish-explain { background: var(--accent-soft); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+.publish-explain ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.savebar button.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* Listing cards: always show button words, icons alone are guesswork for many agents. */
+.lactions .xbtn-label { max-width: none; opacity: 1; margin-left: 4px; }
+/* Phones: the agenda's action button gets its own row instead of squeezing the text. */
+@media (max-width: 560px) {
+  .agenda li { flex-wrap: wrap; }
+  .agenda-time { width: auto; min-width: 44px; }
+  .agenda-body { flex: 1 1 50%; }
+  .agenda li > .btn-sm { flex-basis: 100%; justify-content: center; }
+}
