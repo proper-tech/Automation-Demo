@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LIMITS } from "@/lib/limits";
+import { Logo } from "../components/Logo";
 
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
@@ -39,7 +40,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <div className="auth-side">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="auth-photo" src="/login-penthouse.jpg" alt="" />
-        <div className="auth-brand">Агент Про</div>
+        <div className="auth-brand"><Logo /></div>
         <div className="auth-copy">
           <h2>Үл хөдлөх хөрөнгийн агентын ажлын орчин</h2>
           <ul>

@@ -686,6 +686,92 @@ a.kpi:hover { border-color: var(--accent); transform: translateY(-2px); box-shad
   .auth-card { align-self: start; padding-top: 28px; }
 }
 
+/* ================= Motion pass (React Bits + motion) ================= */
+
+/* Logo: brass tile with the "А" roof, wordmark with a lighter "Про" */
+.logo { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.logo-mark { flex-shrink: 0; display: block; }
+.logo-text { display: flex; flex-direction: column; min-width: 0; }
+.logo-text strong { color: #fff; font-size: 16px; font-weight: 700; letter-spacing: .01em; line-height: 1.2; }
+.brand .logo-pro, .logo-pro { font-size: inherit; font-weight: 400; color: #d7c3a0; margin-left: .28em; }
+.logo-text > span { font-size: 12px; color: #8fa39b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-sm .logo-mark { width: 28px; height: 28px; }
+.auth-brand::before { content: none; }
+
+/* 1. Button press: a short squash on click instead of the 1px drop */
+button:not(:disabled):active, .btn:active, .btn-sm:active, .side-cta:active { transform: scale(.96); transition-duration: .06s; }
+
+/* 2. Tab indicators: one pill (listing filters) and one bar (sidebar) that slide between items */
+.tab { position: relative; isolation: isolate; }
+.tab.on { background: transparent; }
+.tab-pill { position: absolute; inset: 0; z-index: -1; border-radius: 7px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
+.side-link { isolation: isolate; }
+.side-link.on { background: transparent; }
+.side-link.on::before { content: none; }
+.side-indicator { position: absolute; inset: 0; z-index: -1; border-radius: 8px; background: rgba(255, 255, 255, .07); }
+.side-indicator::before { content: ""; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brass); }
+.side-badge { font-variant-numeric: tabular-nums; }
+
+/* 6. Mouse spotlight around the KPI tiles (React Bits SpotlightCard supplies the light) */
+.spotlight-card.kpi-spot { padding: 0; border-radius: var(--radius); display: flex; box-shadow: var(--shadow); }
+.kpi-spot > .kpi { border-color: transparent; }
+.kpi-spot > .kpi:not(.accent) { box-shadow: none; }
+.kpi-spot > .kpi { flex: 1; position: relative; z-index: 0; background: transparent; }
+.spotlight-card.kpi-spot:has(> .kpi:not(.accent)) { background: var(--card); }
+.spotlight-card.kpi-spot:has(> .accent) { background: var(--sidebar); }
+.kpi-spot > a.kpi:hover { transform: none; }
+.kpi strong { min-height: 1.2em; }
+
+/* 7. Icon swap (link -> check) */
+.swap-icon { display: inline-grid; place-items: center; flex-shrink: 0; }
+.swap-icon > span { grid-area: 1 / 1; display: grid; }
+
+/* 8. Expanding buttons: icon only until hover or keyboard focus. Touch screens always show the label. */
+.xbtn, .btn.sm.xbtn { display: inline-flex; align-items: center; gap: 0; }
+.xbtn-label {
+  display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+  transition: max-width .3s var(--ease-out), opacity .2s, margin-left .3s var(--ease-out);
+}
+.xbtn:hover .xbtn-label, .xbtn:focus-visible .xbtn-label { max-width: 120px; opacity: 1; margin-left: 6px; }
+@media (hover: none) { .xbtn-label { max-width: none; opacity: 1; margin-left: 6px; } }
+.me .xbtn { background: none; border: 1px solid transparent; color: inherit; padding: 6px 8px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.me .xbtn:hover, .me .xbtn:focus-visible { border-color: rgba(255, 255, 255, .15); background: rgba(255, 255, 255, .06); color: #fff; }
+
+/* 7. Menu icon morph: on phones the drawer opens below the top bar, so the X stays visible and tappable */
+@media (max-width: 900px) {
+  .mobilebar { z-index: 45; height: 52px; }
+  .sidebar { top: 52px; height: calc(100dvh - 52px); }
+  .sidebar .brand { display: none; }
+  .scrim { top: 52px; }
+}
+
+/* 9. Wizard steps slide in from the side you're heading to */
+.step-stage { overflow-x: clip; }
+
+/* Portrait photos stretched the card: aspect-ratio only holds when the content can't push it taller */
+.cover { overflow: hidden; }
+
+/* 10. Animated sorting: motion moves the cards, so CSS must not also transition transform */
+.listing { transition: box-shadow .15s; }
+.sortsel { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0 4px 0 10px; }
+.sortsel select { border: none; background: transparent; padding: 8px 6px; font: inherit; font-size: 14px; color: var(--text); width: auto; }
+
+/* 4. Expanding cards: with a mouse on a wide screen the recent listings become a photo strip,
+   and the hovered card takes more of the row. Phones keep the plain list above. */
+@media (hover: hover) and (min-width: 1100px) {
+  .mini-listings { display: flex; gap: 10px; height: 190px; }
+  .mini-listings li { flex: 1 1 0; min-width: 0; transition: flex-grow .45s var(--ease-out); }
+  .mini-listings li:hover, .mini-listings li:focus-within { flex-grow: 2.6; }
+  .mini-listings a { position: relative; height: 100%; padding: 0; overflow: hidden; align-items: flex-end; border-radius: 12px; isolation: isolate; }
+  .mini-listings img, .mini-listings .noimg-sm { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; z-index: -2; transition: transform .6s var(--ease-out); }
+  .mini-listings .noimg-sm { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .mini-listings li:hover img { transform: scale(1.04); }
+  .mini-listings a::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 35%, rgba(12, 20, 18, .82)); }
+  .mini-listings div { padding: 12px; color: #fff; }
+  .mini-listings strong { color: #fff; }
+  .mini-listings .muted { color: #d5ddd9; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }

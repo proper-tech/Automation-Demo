@@ -6,6 +6,10 @@ import { useEffect, useState } from "react";
 import type { PublicAgent } from "@/lib/session";
 import { AgentContext } from "./AgentContext";
 import { Icon, type IconName } from "./Icon";
+import { motion, MotionConfig } from "motion/react";
+import { Logo } from "../components/Logo";
+import CountUp from "../components/reactbits/CountUp";
+import { MenuMorph } from "./motion";
 
 const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
   { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
@@ -48,31 +52,33 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
   const active = (n: (typeof NAV)[number]) => (n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
   const link = (n: (typeof NAV)[number]) => (
     <Link key={n.href} href={n.href} className={active(n) ? "side-link on" : "side-link"}>
+      {/* One shared indicator that slides to whichever link is active. */}
+      {active(n) && <motion.span layoutId="side-indicator" className="side-indicator" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
       <Icon name={n.icon} />
       <span>{n.label}</span>
-      {n.href === "/dashboard/usage" && credits !== null && <span className="side-badge">{credits}</span>}
+      {n.href === "/dashboard/usage" && credits !== null && (
+        <span className="side-badge">
+          <CountUp to={credits} mode="roll" trigger="load" duration={0.8} />
+        </span>
+      )}
     </Link>
   );
   const initials = agent.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
   return (
     <AgentContext.Provider value={agent}>
+      {/* "user": motion skips movement for people who turned on Reduce motion in their OS. */}
+      <MotionConfig reducedMotion="user">
       <div className="shell">
         <header className="mobilebar">
-          <button className="iconbtn" onClick={() => setOpen((v) => !v)} aria-label="Цэс">
-            <Icon name="menu" />
+          <button className="iconbtn" onClick={() => setOpen((v) => !v)} aria-label={open ? "Цэс хаах" : "Цэс"} aria-expanded={open}>
+            <MenuMorph open={open} />
           </button>
-          <span className="brand-sm">Агент Про</span>
+          <span className="brand-sm"><Logo /></span>
         </header>
         <aside className={open ? "sidebar open" : "sidebar"}>
           <div className="brand">
-            <span className="brand-mark">
-              <Icon name="key" />
-            </span>
-            <div>
-              <strong>Агент Про</strong>
-              <span>{agent.agency || "Үл хөдлөх хөрөнгө"}</span>
-            </div>
+            <Logo sub={agent.agency || "Үл хөдлөх хөрөнгө"} />
           </div>
           <Link href="/dashboard/listings/new" className="side-cta">
             <Icon name="plus" /> Шинэ зар
@@ -86,8 +92,9 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
                 <strong>{agent.name}</strong>
                 <span>{agent.email}</span>
               </div>
-              <button className="iconbtn" onClick={logout} title="Гарах" aria-label="Гарах">
+              <button className="xbtn" onClick={logout} aria-label="Гарах">
                 <Icon name="logout" />
+                <span className="xbtn-label">Гарах</span>
               </button>
             </div>
           </div>
@@ -95,6 +102,7 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
         <div className="main">{children}</div>
       </div>
+      </MotionConfig>
     </AgentContext.Provider>
   );
 }

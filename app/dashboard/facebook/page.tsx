@@ -660,7 +660,7 @@ export default function Home() {
           )}
           {results.some((r) => r.ok && r.url) && (
             <p className="note share-tip">
-              👥 <strong>Групп руу хуваалцах бол:</strong> «Facebook дээр нээх» дарж, постын доорх{" "}
+              <strong>Групп руу хуваалцах бол:</strong> «Facebook дээр нээх» дарж, постын доорх{" "}
               <b>Share (Хуваалцах)</b> → <b>Share to a group (Групп руу хуваалцах)</b>-ийг сонгоно уу.
             </p>
           )}

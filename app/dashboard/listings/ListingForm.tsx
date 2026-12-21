@@ -8,6 +8,8 @@ import { buildPostText, DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } 
 import { useAgent } from "../AgentContext";
 import { useSpeech } from "./useSpeech";
 import { LIMITS } from "@/lib/limits";
+import { Icon } from "../Icon";
+import { AnimatePresence, motion } from "motion/react";
 
 const MAX_IMAGES = 10;
 const DRAFT_KEY = "listing.newDraft";
@@ -17,9 +19,6 @@ const COMMON_FEATURES = [
   "Тавилгатай", "Шинэ засвартай", "Дулаан гараж", "Зогсоолтой", "Тагттай", "Лифттэй",
   "Хамгаалалттай", "Сургууль ойр", "Цэцэрлэг ойр", "Дэлгүүр ойр", "Нарны гэрэлтэй", "Гэрчилгээтэй",
 ];
-const PROPERTY_ICON: Record<Listing["propertyType"], string> = {
-  apartment: "🏢", house: "🏡", land: "🌳", office: "💼", commercial: "🏬",
-};
 const STEPS = ["Зураг", "Үндсэн мэдээлэл", "Тайлбар", "Шалгаад хадгалах"];
 
 type Form = {
@@ -93,7 +92,13 @@ const usageChanged = () => window.dispatchEvent(new Event("usage-changed"));
 export default function ListingForm({ listing }: { listing?: Listing }) {
   const router = useRouter();
   const agent = useAgent();
-  const [step, setStep] = useState(0);
+  const [step, setStepRaw] = useState(0);
+  // +1 when moving forward, -1 when going back: the next step slides in from that side.
+  const [dir, setDir] = useState(1);
+  const setStep = (next: number) => {
+    setDir(next >= step ? 1 : -1);
+    setStepRaw(next);
+  };
   const [f, setF] = useState<Form>(() => toForm(listing));
   const [images, setImages] = useState<string[]>(listing?.images ?? []);
   // enhanced photo name → original, so the agent can undo an enhancement
@@ -327,6 +332,21 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
 
       {msg && <p className={msg.ok ? "note ok-note" : "note err-note"}>{msg.text}</p>}
 
+      <div className="step-stage">
+      <AnimatePresence mode="wait" initial={false} custom={dir}>
+      <motion.div
+        key={step}
+        custom={dir}
+        variants={{
+          enter: (d: number) => ({ x: d * 48, opacity: 0 }),
+          center: { x: 0, opacity: 1 },
+          exit: (d: number) => ({ x: d * -48, opacity: 0 }),
+        }}
+        initial="enter"
+        animate="center"
+        exit="exit"
+        transition={{ x: { type: "spring", stiffness: 420, damping: 38 }, opacity: { duration: 0.15 } }}
+      >
       {step === 0 && (
         <section className="card">
           <h2>1. Байрныхаа зургийг оруулна уу</h2>
@@ -342,7 +362,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
                 upload(e.dataTransfer.files);
               }}
             >
-              <span className="bigicon">📷</span>
+              <span className="bigicon"><Icon name="camera" size={30} /></span>
               <strong>{busy === "upload" ? "Оруулж байна…" : "Зураг нэмэх"}</strong>
               <span className="muted">дарж сонгох эсвэл энд чирж оруулах ({images.length}/{MAX_IMAGES})</span>
               <input type="file" accept="image/*" multiple hidden onChange={(e) => upload(e.target.files)} />
@@ -352,7 +372,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
             <>
               <div className="enhancebar">
                 <button className="big" disabled={!!busy} onClick={() => enhance(images)}>
-                  {busy === "enhance" ? "Сайжруулж байна…" : "✨ Бүх зургийг гэрэлтүүлж тодруулах"}
+                  {busy === "enhance" ? "Сайжруулж байна…" : "Бүх зургийг гэрэлтүүлж тодруулах"}
                 </button>
                 <span className="free">Үнэгүй</span>
               </div>
@@ -362,14 +382,14 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/api/uploads/${name}`} alt="" />
                     {i === 0 && <span className="cover-tag">Нүүр зураг</span>}
-                    {originals[name] && <span className="enh-tag">✨ Сайжруулсан</span>}
+                    {originals[name] && <span className="enh-tag">Сайжруулсан</span>}
                     <div className="photo-actions">
                       {i > 0 && <button onClick={() => makeCover(name)}>Нүүр болгох</button>}
                       {originals[name] ? (
                         <button onClick={() => undoEnhance(name)}>Буцаах</button>
                       ) : (
                         <button disabled={!!busy} onClick={() => enhance([name])}>
-                          ✨ Сайжруулах
+                          Сайжруулах
                         </button>
                       )}
                       <button className="danger" onClick={() => removeImage(name)}>
@@ -393,7 +413,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
           <div className="choices two">
             {(Object.keys(DEAL_LABEL) as Listing["dealType"][]).map((k) => (
               <button key={k} className={f.dealType === k ? "choice on" : "choice"} onClick={() => pick("dealType", k)}>
-                {k === "sale" ? "🤝" : "🔑"} {DEAL_LABEL[k]}
+                {DEAL_LABEL[k]}
               </button>
             ))}
           </div>
@@ -402,7 +422,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
           <div className="choices">
             {(Object.keys(PROPERTY_LABEL) as Listing["propertyType"][]).map((k) => (
               <button key={k} className={f.propertyType === k ? "choice on" : "choice"} onClick={() => pick("propertyType", k)}>
-                {PROPERTY_ICON[k]} {PROPERTY_LABEL[k]}
+                {PROPERTY_LABEL[k]}
               </button>
             ))}
           </div>
@@ -508,7 +528,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
           </p>
           <div className="aibar">
             <button className="big primary" disabled={!!busy} onClick={aiWrite}>
-              {busy === "ai" ? "AI бичиж байна… (10–20 секунд)" : "✍️ AI-аар тайлбар бичүүлэх"}
+              {busy === "ai" ? "AI бичиж байна… (10–20 секунд)" : "AI-аар тайлбар бичүүлэх"}
             </button>
             <span className="cost">≈{aiCost} кредит</span>
           </div>
@@ -526,13 +546,13 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
                   className={speech.listening ? "mic on" : "mic"}
                   onClick={speech.listening ? speech.stop : speech.start}
                 >
-                  {speech.listening ? "⏹ Зогсоох" : "🎤 Ярьж оруулах"}
+                  <Icon name={speech.listening ? "stop" : "mic"} size={14} /> {speech.listening ? "Зогсоох" : "Ярьж оруулах"}
                 </button>
               )}
             </span>
             <textarea rows={8} className="bigin" value={f.description} onChange={set("description")} maxLength={LIMITS.description} placeholder="Байрныхаа тухай өөрийнхөөрөө бичих эсвэл ярьж оруулах" />
           </label>
-          {speech.listening && <p className="hint">🎙 Сонсож байна… ярьж дуусаад «Зогсоох» дарна уу.</p>}
+          {speech.listening && <p className="hint">Сонсож байна… ярьж дуусаад «Зогсоох» дарна уу.</p>}
           {speech.error && <p className="err">{speech.error}</p>}
         </section>
       )}
@@ -548,12 +568,12 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
                 </p>
                 <ul>
                   {missing.map((m) => (
-                    <li key={m}>⚠️ {m}</li>
+                    <li key={m}><Icon name="alert" size={14} /> {m}</li>
                   ))}
                 </ul>
               </div>
             ) : (
-              <p className="ok">✅ Бүх гол мэдээлэл бүрэн байна.</p>
+              <p className="ok"><Icon name="check" size={16} /> Бүх гол мэдээлэл бүрэн байна.</p>
             )}
             <dl className="summary">
               <dt>Гарчиг</dt>
@@ -579,7 +599,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
             </dl>
             <div className="savebar">
               <button className="big primary" disabled={!!busy} onClick={() => save("post", f.status === "draft" ? "ready" : undefined)}>
-                {busy === "save" ? "Хадгалж байна…" : "💾 Хадгалаад Facebook-т пост хийх"}
+                {busy === "save" ? "Хадгалж байна…" : "Хадгалаад Facebook-т пост хийх"}
               </button>
               <button className="big ghost" disabled={!!busy} onClick={() => save("back", f.status === "draft" && !listing ? "ready" : undefined)}>
                 Зөвхөн хадгалах
@@ -598,6 +618,10 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
           </aside>
         </div>
       )}
+
+      </motion.div>
+      </AnimatePresence>
+      </div>
 
       <div className="wizardnav">
         {step > 0 ? (

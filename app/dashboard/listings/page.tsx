@@ -8,6 +8,27 @@ import { moneyShort } from "@/lib/format";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
 import { Icon } from "../Icon";
 import { LIMITS } from "@/lib/limits";
+import { AnimatePresence, motion } from "motion/react";
+import Magnet from "../../components/reactbits/Magnet";
+import { SwapIcon } from "../motion";
+
+type SortKey = "updated" | "priceAsc" | "priceDesc" | "area";
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "updated", label: "Сүүлд шинэчилсэн" },
+  { key: "priceAsc", label: "Үнэ: багаас их" },
+  { key: "priceDesc", label: "Үнэ: ихээс бага" },
+  { key: "area", label: "Талбай: томоос" },
+];
+// Listings with no price or area go to the end whichever way the list is sorted.
+const last = (v: number | null, dir: 1 | -1) => (v === null ? Infinity : v * dir);
+function sortListings(list: Listing[], key: SortKey) {
+  const out = [...list];
+  if (key === "updated") out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (key === "priceAsc") out.sort((a, b) => last(a.price, 1) - last(b.price, 1));
+  if (key === "priceDesc") out.sort((a, b) => last(a.price, -1) - last(b.price, -1));
+  if (key === "area") out.sort((a, b) => last(a.areaSqm, -1) - last(b.areaSqm, -1));
+  return out;
+}
 
 const FILTERS: { key: Status | "all"; label: string }[] = [
   { key: "all", label: "Бүгд" },
@@ -26,6 +47,8 @@ export default function ListingsPage() {
   const [err, setErr] = useState("");
   const [toast, setToast] = useState("");
   const [selling, setSelling] = useState<Listing | null>(null);
+  const [sort, setSort] = useState<SortKey>("updated");
+  const [copiedId, setCopiedId] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -80,6 +103,8 @@ export default function ListingsPage() {
     const url = `${window.location.origin}/p/${l.id}`;
     try {
       await navigator.clipboard.writeText(url);
+      setCopiedId(l.id);
+      setTimeout(() => setCopiedId((x) => (x === l.id ? "" : x)), 2000);
       flash("Холбоос хуулагдлаа. Messenger, Viber-ээр үйлчлүүлэгч рүүгээ илгээгээрэй.");
     } catch {
       window.prompt("Энэ холбоосыг хуулна уу:", url);
@@ -90,10 +115,13 @@ export default function ListingsPage() {
     FILTERS.map((f) => [f.key, f.key === "all" ? all.length : all.filter((l) => l.status === f.key).length]),
   );
   const needle = q.trim().toLowerCase();
-  const shown = all.filter(
-    (l) =>
-      (filter === "all" || l.status === filter) &&
-      (!needle || [l.title, l.district, l.address].some((s) => s.toLowerCase().includes(needle))),
+  const shown = sortListings(
+    all.filter(
+      (l) =>
+        (filter === "all" || l.status === filter) &&
+        (!needle || [l.title, l.district, l.address].some((s) => s.toLowerCase().includes(needle))),
+    ),
+    sort,
   );
 
   return (
@@ -103,19 +131,34 @@ export default function ListingsPage() {
           <h1>Миний зарууд</h1>
           <p className="muted">Зараа оруулж, Facebook-т нийтэлж, үйлчлүүлэгчид холбоосоор илгээнэ.</p>
         </div>
-        <Link href="/dashboard/listings/new" className="btn primary">
-          <Icon name="plus" /> Шинэ зар
-        </Link>
+        <Magnet padding={40} magnetStrength={4} maxOffset={8}>
+          <Link href="/dashboard/listings/new" className="btn primary">
+            <Icon name="plus" /> Шинэ зар
+          </Link>
+        </Magnet>
       </header>
 
       <div className="toolbar">
         <div className="tabs">
           {FILTERS.map((f) => (
             <button key={f.key} className={filter === f.key ? "tab on" : "tab"} onClick={() => setFilter(f.key)}>
-              {f.label} <span className="tab-count">{counts[f.key]}</span>
+              {filter === f.key && (
+                <motion.span layoutId="listing-tab" className="tab-pill" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
+              )}
+              <span className="tab-text">
+                {f.label} <span className="tab-count">{counts[f.key]}</span>
+              </span>
             </button>
           ))}
         </div>
+        <label className="sortsel">
+          <Icon name="sort" />
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Эрэмбэлэх">
+            {SORTS.map((o) => (
+              <option key={o.key} value={o.key}>{o.label}</option>
+            ))}
+          </select>
+        </label>
         <div className="search">
           <Icon name="search" />
           <input type="text" placeholder="Гарчиг, дүүрэг, хаягаар хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
@@ -143,8 +186,18 @@ export default function ListingsPage() {
         </div>
       ) : (
         <ul className="listings">
+          {/* layout: cards glide to their new place when the sort, filter or search changes */}
+          <AnimatePresence initial={false}>
           {shown.map((l) => (
-            <li key={l.id} className="listing">
+            <motion.li
+              key={l.id}
+              className="listing"
+              layout
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 380, damping: 34 }}
+            >
               <Link href={`/dashboard/listings/${l.id}`} className="cover">
                 {l.images[0] ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -188,12 +241,15 @@ export default function ListingsPage() {
                     Зарагдаагүй болгох
                   </button>
                 )}
-                <button className="btn ghost sm" onClick={() => copyLink(l)} title="Үйлчлүүлэгчид илгээх холбоос">
-                  <Icon name="link" size={14} /> Холбоос
+                {/* Expanding buttons: icon only until hovered or focused (labels always show on touch screens). */}
+                <button className="btn ghost sm xbtn" onClick={() => copyLink(l)} aria-label="Үйлчлүүлэгчид илгээх холбоос хуулах">
+                  <SwapIcon name={copiedId === l.id ? "check" : "link"} />
+                  <span className="xbtn-label">{copiedId === l.id ? "Хуулсан" : "Холбоос"}</span>
                 </button>
                 {l.status !== "sold" && (
-                  <button className="btn ghost sm" onClick={() => setSelling(l)}>
-                    <Icon name="money" size={14} /> Зарагдсан
+                  <button className="btn ghost sm xbtn" onClick={() => setSelling(l)} aria-label="Зарагдсан гэж тэмдэглэх">
+                    <Icon name="money" size={14} />
+                    <span className="xbtn-label">Зарагдсан</span>
                   </button>
                 )}
                 <details className="more-menu">
@@ -211,8 +267,9 @@ export default function ListingsPage() {
                   </div>
                 </details>
               </div>
-            </li>
+            </motion.li>
           ))}
+          </AnimatePresence>
         </ul>
       )}
 

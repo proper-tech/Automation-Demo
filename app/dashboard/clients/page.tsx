@@ -109,7 +109,7 @@ export default function ClientsPage() {
                       </span>
                     </td>
                     <td><span className={`badge st-${c.stage}`}>{STAGE_LABEL[c.stage]}</span></td>
-                    <td className={late ? "late" : ""}>{c.nextFollowUp ? (late ? "⚠ " : "") + dateTime(c.nextFollowUp) : <span className="muted">—</span>}</td>
+                    <td className={late ? "late" : ""}>{c.nextFollowUp ? <>{late && <Icon name="alert" size={14} />} {dateTime(c.nextFollowUp)}</> : <span className="muted">—</span>}</td>
                     <td className="right" onClick={(e) => e.stopPropagation()}>
                       {c.phone && (
                         <a className="btn-sm" href={`tel:${c.phone}`}><Icon name="phone" size={14} /> Залгах</a>
