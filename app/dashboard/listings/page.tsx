@@ -33,8 +33,8 @@ function sortListings(list: Listing[], key: SortKey) {
 const FILTERS: { key: Status | "all"; label: string }[] = [
   { key: "all", label: "Бүгд" },
   { key: "draft", label: "Ноорог" },
-  { key: "ready", label: "Бэлэн" },
-  { key: "posted", label: "Нийтэлсэн" },
+  { key: "ready", label: "Хүлээгдэж буй" },
+  { key: "posted", label: "Facebook-т гарсан" },
   { key: "sold", label: "Зарагдсан" },
 ];
 
@@ -49,6 +49,8 @@ export default function ListingsPage() {
   const [selling, setSelling] = useState<Listing | null>(null);
   const [sort, setSort] = useState<SortKey>("updated");
   const [copiedId, setCopiedId] = useState("");
+  // Set after the listing form saves: ?sent=<id> (just published) or ?saved=<id> (edits or a draft).
+  const [justSaved, setJustSaved] = useState<{ id: string; sent: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -67,6 +69,24 @@ export default function ListingsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sent = params.get("sent");
+    const saved = params.get("saved");
+    const status = params.get("status");
+    if (sent || saved) setJustSaved({ id: (sent || saved)!, sent: !!sent });
+    if (status && FILTERS.some((f) => f.key === status)) setFilter(status as Status);
+    if (sent || saved || status) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  async function publish(l: Listing) {
+    const gaps = [l.images.length === 0 && "зураг", l.price === null && "үнэ"].filter(Boolean);
+    if (gaps.length && !window.confirm(`Энэ зарт ${gaps.join(", ")} алга. Тэгсэн ч нийтлэх үү?`)) return;
+    await patch(l, { status: "ready" });
+    setJustSaved({ id: l.id, sent: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function flash(text: string) {
     setToast(text);
@@ -129,7 +149,7 @@ export default function ListingsPage() {
       <header className="page-head">
         <div>
           <h1>Миний зарууд</h1>
-          <p className="muted">Зараа оруулж, Facebook-т нийтэлж, үйлчлүүлэгчид холбоосоор илгээнэ.</p>
+          <p className="muted">Зараа оруулаад «Нийтлэх» дарна. Facebook, Instagram-д систем өөрөө нийтэлнэ.</p>
         </div>
         <Magnet padding={40} magnetStrength={4} maxOffset={8}>
           <Link href="/dashboard/listings/new" className="btn primary">
@@ -137,6 +157,14 @@ export default function ListingsPage() {
           </Link>
         </Magnet>
       </header>
+
+      {justSaved && (
+        <SavedCard
+          sent={justSaved.sent}
+          title={all.find((l) => l.id === justSaved.id)?.title ?? ""}
+          onClose={() => setJustSaved(null)}
+        />
+      )}
 
       <div className="toolbar">
         <div className="tabs">
@@ -232,13 +260,23 @@ export default function ListingsPage() {
                 )}
               </div>
               <div className="lactions">
-                {l.status !== "sold" ? (
-                  <Link href={`/dashboard/facebook?listing=${l.id}`} className="btn primary sm">
-                    <Icon name="send" size={14} /> Facebook-т
-                  </Link>
-                ) : (
-                  <button className="btn ghost sm" onClick={() => patch(l, { status: "posted" })}>
-                    Зарагдаагүй болгох
+                {/* One clear next step per status. Posting itself is done by the automation, never by hand. */}
+                {l.status === "draft" && (
+                  <button className="btn primary sm" onClick={() => publish(l)}>
+                    <Icon name="send" size={14} /> Нийтлэх
+                  </button>
+                )}
+                {l.status === "ready" && (
+                  <span className="state-pill wait"><Icon name="clock" size={14} /> Удахгүй гарна</span>
+                )}
+                {l.status === "posted" && (
+                  <span className="state-pill done">
+                    <Icon name="check" size={14} /> Гарсан{l.postedAt ? ` · ${shortDate(l.postedAt)}` : ""}
+                  </span>
+                )}
+                {l.status === "sold" && (
+                  <button className="btn ghost sm" onClick={() => publish(l)}>
+                    Дахин зарах
                   </button>
                 )}
                 {/* Expanding buttons: icon only until hovered or focused (labels always show on touch screens). */}
@@ -258,9 +296,9 @@ export default function ListingsPage() {
                     <Link href={`/dashboard/listings/${l.id}`}><Icon name="edit" size={14} /> Засах</Link>
                     <a href={`/p/${l.id}`} target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Нийтийн хуудсыг нээх</a>
                     <button onClick={() => duplicate(l)}><Icon name="copy" size={14} /> Хуулбарлах</button>
-                    {l.status !== "draft" && l.status !== "sold" && (
-                      <button onClick={() => patch(l, { status: l.status === "ready" ? "posted" : "ready" })}>
-                        <Icon name="check" size={14} /> {l.status === "ready" ? "Нийтэлсэн гэж тэмдэглэх" : "Бэлэн болгож буцаах"}
+                    {l.status === "ready" && (
+                      <button onClick={() => patch(l, { status: "draft" })}>
+                        <Icon name="stop" size={14} /> Нийтлэхийг болих
                       </button>
                     )}
                     <button className="danger-text" onClick={() => remove(l)}><Icon name="trash" size={14} /> Устгах</button>
@@ -313,6 +351,9 @@ function SoldDialog({
           <input type="text" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} maxLength={LIMITS.price} />
           <small className="muted">{moneyShort(n(price), listing.currency)}</small>
         </label>
+        {listing.status === "posted" && (
+          <p className="hint">Facebook, Instagram дээрх пост нь автоматаар устгагдана.</p>
+        )}
         <label className="field">
           <span>Таны шимтгэл (%)</span>
           <input type="text" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} maxLength={LIMITS.commissionPct} />
@@ -337,5 +378,34 @@ function SoldDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("mn-MN", { month: "short", day: "numeric" });
+
+// Shown right after saving, so the agent knows what happens next without asking anyone.
+function SavedCard({ sent, title, onClose }: { sent: boolean; title: string; onClose: () => void }) {
+  return (
+    <section className={sent ? "card saved-card sent" : "card saved-card"} role="status">
+      <button className="saved-close" onClick={onClose} aria-label="Хаах">×</button>
+      {sent ? (
+        <>
+          <h2><Icon name="check" size={22} /> Боллоо. Таны зар нийтлэгдэхээр дараалалд орлоо.</h2>
+          {title && <p className="muted">{title}</p>}
+          <ol className="journey-steps">
+            <li className="done"><span className="n"><Icon name="check" size={16} /></span><div><strong>Хадгалагдсан</strong><span>Таны зар системд орсон.</span></div></li>
+            <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Facebook, Instagram-д гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 30 минутын дотор. Та юу ч хийх шаардлагагүй.</span></div></li>
+            <li><span className="n">3</span><div><strong>Гарсны дараа</strong><span>Энд «Facebook-т гарсан» гэж харагдана. Үнэ өөрчилбөл пост өөрөө шинэчлэгдэнэ, зарагдсан гэж тэмдэглэвэл пост устна.</span></div></li>
+          </ol>
+          <p className="warn-line"><Icon name="alert" size={16} /> «Гараар пост» хэсгээс дахин пост хийх хэрэггүй. Нэг зар хоёр удаа гарна.</p>
+          <div className="saved-actions">
+            <Link href="/dashboard/listings/new" className="btn primary"><Icon name="plus" /> Дахин шинэ зар оруулах</Link>
+            <Link href="/dashboard" className="btn ghost">Нүүр хуудас</Link>
+          </div>
+        </>
+      ) : (
+        <h2><Icon name="check" size={22} /> Хадгалагдлаа{title ? `: ${title}` : ""}</h2>
+      )}
+    </section>
   );
 }

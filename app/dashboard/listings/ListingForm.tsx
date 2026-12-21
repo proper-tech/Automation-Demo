@@ -19,7 +19,7 @@ const COMMON_FEATURES = [
   "Тавилгатай", "Шинэ засвартай", "Дулаан гараж", "Зогсоолтой", "Тагттай", "Лифттэй",
   "Хамгаалалттай", "Сургууль ойр", "Цэцэрлэг ойр", "Дэлгүүр ойр", "Нарны гэрэлтэй", "Гэрчилгээтэй",
 ];
-const STEPS = ["Зураг", "Үндсэн мэдээлэл", "Тайлбар", "Шалгаад хадгалах"];
+const STEPS = ["Зураг", "Үндсэн мэдээлэл", "Тайлбар", "Шалгаад нийтлэх"];
 
 type Form = {
   title: string;
@@ -257,14 +257,19 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
     !agent?.phone && "Таны утасны дугаар профайлд алга (Тохиргоо хэсэгт нэмнэ үү)",
   ].filter(Boolean) as string[];
 
-  async function save(then: "back" | "post", nextStatus?: Listing["status"]) {
+  // "publish": a draft becomes "ready", which the automation picks up and posts to the Page and Instagram.
+  // "draft": keep it unpublished. "keep": save edits without touching the status.
+  // Agents never post by hand from here: that used to cause double posts next to the automation.
+  async function save(mode: "publish" | "draft" | "keep") {
     setBusy("save");
     setMsg(null);
+    const nextStatus: Listing["status"] =
+      mode === "publish" && f.status === "draft" ? "ready" : mode === "draft" ? "draft" : f.status;
     try {
       const body = {
         ...f,
         title: f.title.trim() || autoTitle(f) || "Шинэ зар",
-        status: nextStatus ?? f.status,
+        status: nextStatus,
         images,
       };
       const res = await fetch(listing ? `/api/listings/${listing.id}` : "/api/listings", {
@@ -279,7 +284,12 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
       } catch {
         /* ignore */
       }
-      router.push(then === "post" ? `/dashboard/facebook?listing=${data.listing.id}` : "/dashboard/listings");
+      const id = data.listing.id;
+      router.push(
+        nextStatus === "ready" && f.status === "draft"
+          ? `/dashboard/listings?sent=${id}`
+          : `/dashboard/listings?saved=${id}`,
+      );
       router.refresh();
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -560,7 +570,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
       {step === 3 && (
         <div className="formgrid">
           <section className="card">
-            <h2>4. Шалгаад хадгалах</h2>
+            <h2>4. Шалгаад нийтлэх</h2>
             {missing.length > 0 ? (
               <div className="checklist">
                 <p>
@@ -586,25 +596,46 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
                 <>
                   <dt>Төлөв</dt>
                   <dd>
-                    <select value={f.status} onChange={set("status")}>
-                      {Object.entries(STATUS_LABEL).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
+                    <span className={`status s-${f.status}`}>{STATUS_LABEL[f.status]}</span>
                   </dd>
                 </>
               )}
             </dl>
-            <div className="savebar">
-              <button className="big primary" disabled={!!busy} onClick={() => save("post", f.status === "draft" ? "ready" : undefined)}>
-                {busy === "save" ? "Хадгалж байна…" : "Хадгалаад Facebook-т пост хийх"}
-              </button>
-              <button className="big ghost" disabled={!!busy} onClick={() => save("back", f.status === "draft" && !listing ? "ready" : undefined)}>
-                Зөвхөн хадгалах
-              </button>
-            </div>
+            {f.status === "draft" ? (
+              <>
+                <div className="publish-explain">
+                  <strong>«Нийтлэх» дарахад юу болох вэ?</strong>
+                  <ol>
+                    <li>Таны зар хадгалагдана.</li>
+                    <li>Систем Facebook хуудас, Instagram-д <b>өөрөө</b> нийтэлнэ. Ихэвчлэн 30 минутын дотор.</li>
+                    <li>Та өөр юу ч дарах шаардлагагүй. Гарсан эсэхийг «Миний зарууд» хэсгээс харна.</li>
+                  </ol>
+                </div>
+                <div className="savebar">
+                  <button className="big primary" disabled={!!busy} onClick={() => save("publish")}>
+                    <Icon name="send" /> {busy === "save" ? "Хадгалж байна…" : "Нийтлэх"}
+                  </button>
+                  <button className="big ghost" disabled={!!busy} onClick={() => save("draft")}>
+                    Ноорог болгож хадгалах
+                  </button>
+                </div>
+                <p className="hint">Ноорог зар Facebook-т гарахгүй. Дараа нь үргэлжлүүлж болно.</p>
+              </>
+            ) : (
+              <>
+                {f.status !== "sold" && (
+                  <p className="hint">
+                    Энэ зар {f.status === "posted" ? "Facebook-т гарсан" : "удахгүй автоматаар нийтлэгдэнэ"}. Үнээ
+                    өөрчилбөл Facebook дээрх пост өөрөө шинэчлэгдэнэ. Дахин пост хийх хэрэггүй.
+                  </p>
+                )}
+                <div className="savebar">
+                  <button className="big primary" disabled={!!busy} onClick={() => save("keep")}>
+                    {busy === "save" ? "Хадгалж байна…" : "Өөрчлөлтөө хадгалах"}
+                  </button>
+                </div>
+              </>
+            )}
           </section>
           <aside className="card">
             <h2>Facebook дээр ингэж харагдана</h2>

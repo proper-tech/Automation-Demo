@@ -78,7 +78,7 @@ export default function Home() {
   const [posting, setPosting] = useState(false);
   const [results, setResults] = useState<Result[]>([]);
   // Listing from the agent dashboard that this post was filled from (/?listing=<id>).
-  const [fromListing, setFromListing] = useState<{ id: string; title: string } | null>(null);
+  const [fromListing, setFromListing] = useState<{ id: string; title: string; status: string } | null>(null);
   const [listingMsg, setListingMsg] = useState("");
 
   // Scheduled list
@@ -148,7 +148,7 @@ export default function Home() {
     try {
       const [post, { listing }] = await Promise.all([
         api<{ message: string; images: string[] }>(`/api/listings/${encodeURIComponent(id)}/post`, { method: "GET" }),
-        api<{ listing: { id: string; title: string } }>(`/api/listings/${encodeURIComponent(id)}`, {
+        api<{ listing: { id: string; title: string; status: string } }>(`/api/listings/${encodeURIComponent(id)}`, {
           method: "GET",
         }),
       ]);
@@ -161,7 +161,7 @@ export default function Home() {
         }),
       );
       setImages(files.slice(0, 10));
-      setFromListing({ id: listing.id, title: listing.title });
+      setFromListing({ id: listing.id, title: listing.title, status: listing.status });
       setListingMsg("");
     } catch (e) {
       setListingMsg(`Зарыг ачаалж чадсангүй: ${(e as Error).message}`);
@@ -370,10 +370,24 @@ export default function Home() {
     <main className="page narrow">
       <header className="page-head">
         <div>
-          <h1>Facebook пост</h1>
-          <p className="muted">Зараа Facebook хуудас руугаа шууд эсвэл товлосон цагт нийтэлнэ.</p>
+          <h1>Гараар пост</h1>
+          <p className="muted">Facebook хуудас руу шууд эсвэл товлосон цагт гараар нийтэлнэ.</p>
         </div>
       </header>
+
+      {/* Listings are posted by the automation. Posting them here as well puts the same listing up twice. */}
+      <div className="note warn-note">
+        <strong>Ихэнх агентад энэ хуудас хэрэггүй.</strong> Зарууд «Нийтлэх» товч дарахад Facebook, Instagram-д
+        автоматаар гардаг. Энд зараа дахин пост хийвэл нэг зар хоёр удаа гарна. Зөвхөн зарын бус мэдээ, зарлал
+        оруулахад ашиглана уу.
+      </div>
+      {fromListing && (fromListing.status === "ready" || fromListing.status === "posted") && (
+        <p className="note err-note">
+          <strong>Анхаар:</strong> «{fromListing.title}» зар{" "}
+          {fromListing.status === "posted" ? "Facebook-т аль хэдийн гарсан" : "удахгүй автоматаар нийтлэгдэнэ"}.
+          Энд нийтэлбэл давхардана.
+        </p>
+      )}
 
       {fromListing && (
         <p className="banner">
