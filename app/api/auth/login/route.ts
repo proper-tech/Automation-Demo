@@ -18,5 +18,11 @@ export async function GET(req: NextRequest) {
     path: "/",
     maxAge: 600,
   });
+  // ?next=bot → return to the chatbot page after Facebook
+  if (req.nextUrl.searchParams.get("next") === "bot") {
+    res.cookies.set("fbpp_oauth_next", "bot", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600 });
+  } else {
+    res.cookies.delete("fbpp_oauth_next");
+  }
   return res;
 }

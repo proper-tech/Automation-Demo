@@ -1,7 +1,16 @@
 // Facebook Login (OAuth) helpers. Server-side only.
 import { GRAPH_BASE, GRAPH_VERSION, GraphError } from "@/lib/graph";
 
-export const REQUIRED_SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement"];
+// Posting needs the first three; the Messenger bot and comment auto-reply need the rest.
+export const REQUIRED_SCOPES = [
+  "pages_show_list",
+  "pages_manage_posts",
+  "pages_read_engagement",
+  "pages_manage_metadata",
+  "pages_read_user_content",
+  "pages_manage_engagement",
+  "pages_messaging",
+];
 
 export const STATE_COOKIE = "fbpp_oauth_state";
 export const HANDOFF_COOKIE = "fbpp_oauth_handoff";
@@ -13,6 +22,11 @@ export function appCredentials() {
 }
 
 // Where Facebook sends the user back. APP_URL overrides when deployed behind a proxy.
+// Public base URL of this app. APP_URL overrides when deployed behind a proxy.
+export function appOrigin(req: Request) {
+  return process.env.APP_URL?.trim().replace(/\/$/, "") || new URL(req.url).origin;
+}
+
 export function redirectUri(req: Request) {
   const base = process.env.APP_URL?.trim().replace(/\/$/, "") || new URL(req.url).origin;
   return `${base}/api/auth/callback`;

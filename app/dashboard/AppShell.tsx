@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = 
   { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" },
   { href: "/dashboard/viewings", label: "Үзлэгүүд", icon: "calendar" },
   { href: "/dashboard/facebook", label: "Facebook пост", icon: "send" },
+  { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
 ];
 const NAV_BOTTOM: typeof NAV = [
   { href: "/dashboard/usage", label: "AI кредит", icon: "spark" },

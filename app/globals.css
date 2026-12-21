@@ -775,3 +775,15 @@ button:not(:disabled):active, .btn:active, .btn-sm:active, .side-cta:active { tr
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
+
+/* Chatbot settings */
+.bot-state { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.bot-state.on { color: var(--ok); border-color: var(--ok); }
+.bot-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 0; margin-bottom: 10px; }
+.bot-item .row { margin-bottom: 8px; flex-wrap: nowrap; }
+.bot-item .row input { flex: 1; min-width: 0; margin: 0; }
+.bot-item .row button { padding: 6px 10px; }
+.bot-actions { position: sticky; bottom: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12); }
+.bot-problems { margin: 0 0 10px; padding-left: 18px; color: var(--err); font-size: 13px; }
+.card h2 .check { font-size: inherit; }
+.field input[type="number"] { font: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }

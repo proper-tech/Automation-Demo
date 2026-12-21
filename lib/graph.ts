@@ -2,7 +2,9 @@
 // Tokens are always sent in the Authorization header or request body, never in our own URLs.
 
 export const GRAPH_VERSION = process.env.FB_GRAPH_VERSION || "v26.0";
-export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
+// FB_GRAPH_URL exists so tests can point the app at a mock server.
+const GRAPH_HOST = (process.env.FB_GRAPH_URL || "https://graph.facebook.com").replace(/\/$/, "");
+export const GRAPH_BASE = `${GRAPH_HOST}/${GRAPH_VERSION}`;
 
 export class GraphError extends Error {
   status: number;
@@ -41,6 +43,16 @@ export async function graphPost(path: string, token: string, body: URLSearchPara
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
     body,
+  });
+  return parse(res);
+}
+
+// JSON request (Messenger Send API and Messenger Profile API)
+export async function graphJson(method: "POST" | "DELETE", path: string, token: string, body: unknown) {
+  const res = await fetch(`${GRAPH_BASE}/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
   return parse(res);
 }
