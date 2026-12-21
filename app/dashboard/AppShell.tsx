@@ -19,16 +19,12 @@ const NAV_BOTTOM: typeof NAV = [
   { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" },
 ];
 
-const BIG_KEY = "ui.bigText";
-
 export default function AppShell({ agent, children }: { agent: PublicAgent; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [big, setBig] = useState(false);
   const [credits, setCredits] = useState<number | null>(null);
 
-  useEffect(() => setBig(document.documentElement.classList.contains("big")), []);
   useEffect(() => setOpen(false), [path]);
 
   // Credit balance: refresh on navigation and whenever an AI action reports new usage.
@@ -42,17 +38,6 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
     window.addEventListener("usage-changed", load);
     return () => window.removeEventListener("usage-changed", load);
   }, [path]);
-
-  function toggleBig() {
-    const next = !big;
-    setBig(next);
-    document.documentElement.classList.toggle("big", next);
-    try {
-      localStorage.setItem(BIG_KEY, next ? "1" : "0");
-    } catch {
-      /* ignore */
-    }
-  }
 
   async function logout() {
     await fetch("/api/account/logout", { method: "POST" });
@@ -95,10 +80,6 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
           <nav className="side-nav">{NAV.map(link)}</nav>
           <div className="side-foot">
             <nav className="side-nav">{NAV_BOTTOM.map(link)}</nav>
-            <button className={big ? "side-link on" : "side-link"} onClick={toggleBig} aria-pressed={big}>
-              <Icon name="text" />
-              <span>{big ? "Энгийн үсэг" : "Том үсэг"}</span>
-            </button>
             <div className="me">
               <span className="avatar-sm">{initials}</span>
               <div className="me-info">

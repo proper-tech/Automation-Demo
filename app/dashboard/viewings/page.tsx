@@ -7,6 +7,7 @@ import type { Listing } from "@/lib/listings";
 import { VIEWING_LABEL } from "@/lib/crmLabels";
 import { dayLabel, fromLocalInput, inDays, timeOf, toLocalInput } from "@/lib/format";
 import { Icon } from "../Icon";
+import { LIMITS } from "@/lib/limits";
 
 export default function ViewingsPage() {
   const [viewings, setViewings] = useState<Viewing[] | null>(null);
@@ -164,7 +165,7 @@ function FeedbackDialog({ onCancel, onSave }: { onCancel: () => void; onSave: (f
       </div>
       <label className="field">
         <span>Үйлчлүүлэгчийн сэтгэгдэл (заавал биш)</span>
-        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={LIMITS.feedback} />
       </label>
       <div className="modal-actions">
         <button className="btn ghost" onClick={onCancel}>Болих</button>
@@ -238,7 +239,7 @@ function NewViewing({
             </label>
             <label className="field">
               <span>Тэмдэглэл</span>
-              <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Жишээ: Түлхүүрийг манаачаас авах" />
+              <input type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={LIMITS.viewingNote} placeholder="Жишээ: Түлхүүрийг манаачаас авах" />
             </label>
           </>
         )}

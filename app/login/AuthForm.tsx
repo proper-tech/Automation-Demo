@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LIMITS } from "@/lib/limits";
 
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
@@ -36,29 +37,33 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <main className="auth">
       <div className="auth-side">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="auth-photo" src="/login-penthouse.jpg" alt="" />
         <div className="auth-brand">Агент Про</div>
-        <h2>Зар, үйлчлүүлэгч, үзлэг, Facebook пост, бүгд нэг дор.</h2>
-        <ul>
-          <li>Зараа 4 алхмаар оруулаад Facebook хуудас руугаа шууд нийтэлнэ</li>
-          <li>Үйлчлүүлэгчдээ бүртгээд, хэзээ залгахаа сануулна</li>
-          <li>Тохирох байрыг үйлчлүүлэгч бүрт автоматаар санал болгоно</li>
-          <li>Үзлэгийн хуваарь, хийсэн гэрээ, шимтгэлийн орлогоо хянана</li>
-        </ul>
+        <div className="auth-copy">
+          <h2>Үл хөдлөх хөрөнгийн агентын ажлын орчин</h2>
+          <ul>
+            <li>Зараа 4 алхмаар оруулаад Facebook хуудас руугаа шууд нийтэлнэ</li>
+            <li>Үйлчлүүлэгчдээ бүртгээд, хэзээ залгахаа сануулна</li>
+            <li>Тохирох байрыг үйлчлүүлэгч бүрт автоматаар санал болгоно</li>
+            <li>Үзлэгийн хуваарь, хийсэн гэрээ, шимтгэлийн орлогоо хянана</li>
+          </ul>
+        </div>
       </div>
       <form className="auth-card" onSubmit={submit}>
         <h1>{mode === "login" ? "Нэвтрэх" : "Бүртгүүлэх"}</h1>
         <p className="muted">
-          {mode === "login" ? "Өөрийн бүртгэлээр нэвтэрнэ үү." : "Хувийн ажлын орчноо 1 минутад үүсгэнэ үү."}
+          {mode === "login" ? "Өөрийн бүртгэлээр нэвтэрнэ үү." : "Хувийн ажлын орчноо үүсгэнэ үү."}
         </p>
         {mode === "signup" && (
           <label className="field">
             <span>Нэр</span>
-            <input type="text" value={f.name} onChange={set("name")} autoComplete="name" required />
+            <input type="text" value={f.name} onChange={set("name")} autoComplete="name" maxLength={LIMITS.agentName} required />
           </label>
         )}
         <label className="field">
           <span>Имэйл</span>
-          <input type="email" value={f.email} onChange={set("email")} autoComplete="email" required />
+          <input type="email" value={f.email} onChange={set("email")} autoComplete="email" maxLength={LIMITS.email} required />
         </label>
         <label className="field">
           <span>Нууц үг</span>
@@ -68,24 +73,25 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
               value={f.password}
               onChange={set("password")}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
-              minLength={mode === "signup" ? 8 : undefined}
+              minLength={mode === "signup" ? LIMITS.passwordMin : undefined}
+              maxLength={LIMITS.passwordMax}
               required
             />
             <button type="button" className="link" onClick={() => setShow((v) => !v)}>
               {show ? "Нуух" : "Харах"}
             </button>
           </div>
-          {mode === "signup" && <small className="muted">Дор хаяж 8 тэмдэгт</small>}
+          {mode === "signup" && <small className="muted">{LIMITS.passwordMin}–{LIMITS.passwordMax} тэмдэгт</small>}
         </label>
         {mode === "signup" && (
           <div className="cols2">
             <label className="field">
               <span>Утас</span>
-              <input type="text" inputMode="tel" value={f.phone} onChange={set("phone")} placeholder="Пост дээр харагдана" />
+              <input type="text" inputMode="tel" value={f.phone} onChange={set("phone")} maxLength={LIMITS.phone} placeholder="Пост дээр харагдана" />
             </label>
             <label className="field">
               <span>Компани (заавал биш)</span>
-              <input type="text" value={f.agency} onChange={set("agency")} />
+              <input type="text" value={f.agency} onChange={set("agency")} maxLength={LIMITS.agency} />
             </label>
           </div>
         )}

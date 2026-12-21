@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { promisify } from "util";
 import { cookies } from "next/headers";
 import { readJson, str, update } from "./store";
+import { LIMITS } from "./limits";
 
 const scrypt = promisify(crypto.scrypt) as (pw: string, salt: string, len: number) => Promise<Buffer>;
 
@@ -45,19 +46,21 @@ export class AuthError extends Error {}
 export async function signUp(input: Record<string, unknown>) {
   const email = normEmail(input.email);
   const password = typeof input.password === "string" ? input.password : "";
-  const name = str(input.name, 100);
+  const name = str(input.name, LIMITS.agentName);
   if (!name) throw new AuthError("Нэрээ оруулна уу");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AuthError("Имэйл хаягаа зөв оруулна уу");
-  if (password.length < 8) throw new AuthError("Нууц үг дор хаяж 8 тэмдэгт байна");
+  if (password.length < LIMITS.passwordMin) throw new AuthError(`Нууц үг дор хаяж ${LIMITS.passwordMin} тэмдэгт байна`);
+  if (password.length > LIMITS.passwordMax) throw new AuthError(`Нууц үг ${LIMITS.passwordMax} тэмдэгтээс урт байж болохгүй`);
+  if (email.length > LIMITS.email) throw new AuthError(`Имэйл ${LIMITS.email} тэмдэгтээс урт байж болохгүй`);
   const passwordHash = await hashPassword(password);
   return update<Agent, Agent>("agents.json", (rows) => {
     if (rows.some((a) => a.email === email)) throw new AuthError("Энэ имэйлээр бүртгэл аль хэдийн байна. Нэвтэрнэ үү.");
     const agent: Agent = {
       id: crypto.randomUUID(),
       name,
-      phone: str(input.phone, 40),
+      phone: str(input.phone, LIMITS.phone),
       email,
-      agency: str(input.agency, 100),
+      agency: str(input.agency, LIMITS.agency),
       passwordHash,
       createdAt: new Date().toISOString(),
     };
@@ -120,7 +123,8 @@ export async function getAgent(id: string) {
 export async function updateProfile(id: string, input: Record<string, unknown>) {
   const newPassword = typeof input.newPassword === "string" ? input.newPassword : "";
   const newHash = newPassword ? await hashPassword(newPassword) : null;
-  if (newPassword && newPassword.length < 8) throw new AuthError("Шинэ нууц үг дор хаяж 8 тэмдэгт байна");
+  if (newPassword && newPassword.length < LIMITS.passwordMin) throw new AuthError(`Шинэ нууц үг дор хаяж ${LIMITS.passwordMin} тэмдэгт байна`);
+  if (newPassword.length > LIMITS.passwordMax) throw new AuthError(`Шинэ нууц үг ${LIMITS.passwordMax} тэмдэгтээс урт байж болохгүй`);
   if (newPassword) {
     const agent = await getAgent(id);
     if (!agent || !(await checkPassword(String(input.currentPassword ?? ""), agent.passwordHash))) {
@@ -130,9 +134,9 @@ export async function updateProfile(id: string, input: Record<string, unknown>) 
   return update<Agent, Agent | null>("agents.json", (rows) => {
     const a = rows.find((x) => x.id === id);
     if (!a) return null;
-    if ("name" in input && str(input.name, 100)) a.name = str(input.name, 100);
-    if ("phone" in input) a.phone = str(input.phone, 40);
-    if ("agency" in input) a.agency = str(input.agency, 100);
+    if ("name" in input && str(input.name, LIMITS.agentName)) a.name = str(input.name, LIMITS.agentName);
+    if ("phone" in input) a.phone = str(input.phone, LIMITS.phone);
+    if ("agency" in input) a.agency = str(input.agency, LIMITS.agency);
     if (newHash) a.passwordHash = newHash;
     return a;
   });

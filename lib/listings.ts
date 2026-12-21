@@ -4,6 +4,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import { LIMITS } from "./limits";
 
 export const DEAL_TYPES = ["sale", "rent"] as const;
 export const PROPERTY_TYPES = ["apartment", "house", "land", "office", "commercial"] as const;
@@ -90,25 +91,25 @@ function pick<T extends readonly string[]>(v: unknown, options: T, fallback: T[n
 export function sanitize(input: Record<string, unknown>): ListingInput {
   const out: ListingInput = {};
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
-  if (has("title")) out.title = str(input.title, 150);
+  if (has("title")) out.title = str(input.title, LIMITS.title);
   if (has("dealType")) out.dealType = pick(input.dealType, DEAL_TYPES, "sale");
   if (has("propertyType")) out.propertyType = pick(input.propertyType, PROPERTY_TYPES, "apartment");
   if (has("price")) out.price = num(input.price);
   if (has("currency")) out.currency = str(input.currency, 8).toUpperCase() || "MNT";
-  if (has("district")) out.district = str(input.district, 100);
-  if (has("address")) out.address = str(input.address, 300);
+  if (has("district")) out.district = str(input.district, LIMITS.district);
+  if (has("address")) out.address = str(input.address, LIMITS.address);
   if (has("areaSqm")) out.areaSqm = num(input.areaSqm);
   if (has("rooms")) out.rooms = num(input.rooms);
   if (has("bathrooms")) out.bathrooms = num(input.bathrooms);
-  if (has("floor")) out.floor = str(input.floor, 30);
+  if (has("floor")) out.floor = str(input.floor, LIMITS.floor);
   if (has("yearBuilt")) out.yearBuilt = num(input.yearBuilt);
-  if (has("description")) out.description = str(input.description, 5000);
+  if (has("description")) out.description = str(input.description, LIMITS.description);
   if (has("features")) {
     const raw = Array.isArray(input.features) ? input.features : String(input.features ?? "").split(/[,\n]/);
     out.features = raw.map((f) => str(f, 60)).filter(Boolean).slice(0, 30);
   }
-  if (has("agentName")) out.agentName = str(input.agentName, 100);
-  if (has("agentPhone")) out.agentPhone = str(input.agentPhone, 40);
+  if (has("agentName")) out.agentName = str(input.agentName, LIMITS.agentName);
+  if (has("agentPhone")) out.agentPhone = str(input.agentPhone, LIMITS.phone);
   if (has("status")) out.status = pick(input.status, STATUSES, "draft");
   if (has("soldPrice")) out.soldPrice = num(input.soldPrice);
   if (has("commissionPct")) {
