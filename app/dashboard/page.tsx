@@ -40,6 +40,7 @@ type Overview = {
   };
   upcoming: ViewingRow[];
   recentListings: Listing[];
+  sharing: { goal: number; doneToday: number; groups: number; next: { id: string; title: string; image: string | null; openGroups: number }[] };
 };
 
 function greeting() {
@@ -94,6 +95,8 @@ export default function OverviewPage() {
           </Link>
         </div>
       </header>
+
+      <ShareTask s={o.sharing} />
 
       {/* The main job, front and centre: add a listing, press Publish, the system posts it. */}
       <section className="card journey">
@@ -291,5 +294,68 @@ export default function OverviewPage() {
         </section>
       )}
     </div>
+  );
+}
+
+// Today's sharing: progress towards the daily goal and the listings to share next.
+function ShareTask({ s }: { s: Overview["sharing"] }) {
+  const done = s.doneToday >= s.goal;
+  const pct = Math.min(100, Math.round((s.doneToday / s.goal) * 100));
+  if (s.groups === 0 && s.next.length === 0 && s.doneToday === 0) {
+    return (
+      <section className="card share-task">
+        <div className="share-task-head">
+          <div>
+            <h2><Icon name="share" /> Бүлгүүдэд хуваалцах</h2>
+            <p className="muted">Зар тавьдаг Facebook бүлгүүдээ нэмчихвэл өдөр бүр аль зарыг хаана хуваалцахыг энд харуулна.</p>
+          </div>
+          <Link href="/dashboard/groups" className="btn primary"><Icon name="plus" /> Бүлэг нэмэх</Link>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className={done ? "card share-task done" : "card share-task"}>
+      <div className="share-task-head">
+        <div>
+          <h2><Icon name="share" /> {done ? "Өнөөдрийн хуваалцах ажил дууслаа" : `Өнөөдөр ${s.goal} бүлэгт хуваалцаарай`}</h2>
+          <p className="muted">
+            {s.doneToday} / {s.goal} хийсэн{done && s.next.length > 0 ? ". Илүү хуваалцвал илүү олон хүн харна." : ""}
+          </p>
+        </div>
+        <div className="share-meter" role="progressbar" aria-valuemin={0} aria-valuemax={s.goal} aria-valuenow={s.doneToday}>
+          <span style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      {s.next.length > 0 ? (
+        <ul className="share-next">
+          {s.next.map((l) => (
+            <li key={l.id}>
+              <Link href={`/dashboard/listings/${l.id}/share`}>
+                {l.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/api/uploads/${l.image}`} alt="" />
+                ) : (
+                  <span className="noimg"><Icon name="building" size={18} /></span>
+                )}
+                <span className="t">
+                  <strong>{l.title}</strong>
+                  <small className="muted">{l.openGroups} бүлэгт хуваалцаагүй</small>
+                </span>
+                <span className="btn primary sm">Хуваалцах</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">
+          {s.groups === 0 ? (
+            <>Хуваалцах бүлэг алга. <Link href="/dashboard/groups">Бүлгээ нэмэх</Link></>
+          ) : (
+            "Идэвхтэй бүх зараа сүүлийн 7 хоногт бүх бүлэгтээ хуваалцсан байна."
+          )}
+        </p>
+      )}
+    </section>
   );
 }
