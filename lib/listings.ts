@@ -1,10 +1,9 @@
 // Listing store for the agent dashboard.
-// Listings live in data/listings.json and photos in data/uploads/ (both git-ignored).
-// This is a simple file store for the demo; swap it for a database before going multi-server.
-import { promises as fs } from "fs";
-import path from "path";
+// Listings are the "listings.json" collection in the database (lib/store.ts); photos are in lib/uploads.ts.
 import crypto from "crypto";
 import { LIMITS } from "./limits";
+import { readJson, update } from "./store";
+import { deleteUploads, MAX_IMAGES } from "./uploads";
 
 export const DEAL_TYPES = ["sale", "rent"] as const;
 export const PROPERTY_TYPES = ["apartment", "house", "land", "office", "commercial"] as const;
@@ -31,7 +30,7 @@ export type Listing = {
   yearBuilt: number | null;
   description: string;
   features: string[];
-  images: string[]; // file names under data/uploads
+  images: string[]; // upload names (lib/uploads.ts)
   agentName: string;
   agentPhone: string;
   status: Status;
@@ -46,36 +45,11 @@ export type Listing = {
 
 export type ListingInput = Partial<Omit<Listing, "id" | "ownerId" | "createdAt" | "updatedAt" | "soldAt">>;
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_FILE = path.join(DATA_DIR, "listings.json");
-export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
+const LISTINGS = "listings.json";
 
-export const MAX_IMAGES = 10;
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export { checkImages, contentType, isUploadName, MAX_IMAGE_BYTES, MAX_IMAGES, saveImages } from "./uploads";
 
-// Serialise writes inside this process so concurrent requests don't clobber the file.
-let queue: Promise<unknown> = Promise.resolve();
-function locked<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
-  queue = run.catch(() => undefined);
-  return run;
-}
-
-async function readAll(): Promise<Listing[]> {
-  try {
-    return JSON.parse(await fs.readFile(DB_FILE, "utf8")) as Listing[];
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw e;
-  }
-}
-
-async function writeAll(list: Listing[]) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmp = `${DB_FILE}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(list, null, 2));
-  await fs.rename(tmp, DB_FILE);
-}
+const readAll = () => readJson<Listing[]>(LISTINGS, []);
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 function num(v: unknown): number | null {
@@ -140,47 +114,44 @@ export async function getListing(id: string) {
 }
 
 export function createListing(ownerId: string, input: ListingInput, images: string[]) {
-  return locked(async () => {
-    const now = new Date().toISOString();
-    const listing: Listing = {
-      id: crypto.randomUUID(),
-      ownerId,
-      title: "",
-      dealType: "sale",
-      propertyType: "apartment",
-      price: null,
-      currency: "MNT",
-      district: "",
-      address: "",
-      areaSqm: null,
-      rooms: null,
-      bathrooms: null,
-      floor: "",
-      yearBuilt: null,
-      description: "",
-      features: [],
-      agentName: "",
-      agentPhone: "",
-      status: "draft",
-      soldPrice: null,
-      commissionPct: null,
-      ...input,
-      soldAt: input.status === "sold" ? now : null,
-      images: images.slice(0, MAX_IMAGES),
-      postedAt: input.status === "posted" ? now : null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const list = await readAll();
+  const now = new Date().toISOString();
+  const listing: Listing = {
+    id: crypto.randomUUID(),
+    ownerId,
+    title: "",
+    dealType: "sale",
+    propertyType: "apartment",
+    price: null,
+    currency: "MNT",
+    district: "",
+    address: "",
+    areaSqm: null,
+    rooms: null,
+    bathrooms: null,
+    floor: "",
+    yearBuilt: null,
+    description: "",
+    features: [],
+    agentName: "",
+    agentPhone: "",
+    status: "draft",
+    soldPrice: null,
+    commissionPct: null,
+    ...input,
+    soldAt: input.status === "sold" ? now : null,
+    images: images.slice(0, MAX_IMAGES),
+    postedAt: input.status === "posted" ? now : null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  return update<Listing, Listing>(LISTINGS, (list) => {
     list.push(listing);
-    await writeAll(list);
     return listing;
   });
 }
 
-export function updateListing(id: string, patch: ListingInput, images?: string[]) {
-  return locked(async () => {
-    const list = await readAll();
+export async function updateListing(id: string, patch: ListingInput, images?: string[]) {
+  const result = await update<Listing, { next: Listing; removed: string[] } | null>(LISTINGS, (list) => {
     const i = list.findIndex((l) => l.id === id);
     if (i < 0) return null;
     const prev = list[i];
@@ -190,74 +161,34 @@ export function updateListing(id: string, patch: ListingInput, images?: string[]
     if (patch.status === "sold" && prev.status !== "sold") next.soldAt = next.updatedAt;
     if (patch.status && patch.status !== "sold") next.soldAt = null;
     list[i] = next;
-    await writeAll(list);
-    const removed = prev.images.filter((f) => !next.images.includes(f));
-    await Promise.all(removed.map((f) => fs.rm(path.join(UPLOAD_DIR, f), { force: true })));
-    return next;
+    return { next, removed: prev.images.filter((f) => !next.images.includes(f)) };
   });
+  if (!result) return null;
+  await deleteUploads(result.removed);
+  return result.next;
 }
 
-export function deleteListing(id: string) {
-  return locked(async () => {
-    const list = await readAll();
-    const found = list.find((l) => l.id === id);
-    if (!found) return false;
-    await writeAll(list.filter((l) => l.id !== id));
-    await Promise.all(found.images.map((f) => fs.rm(path.join(UPLOAD_DIR, f), { force: true })));
-    return true;
+export async function deleteListing(id: string) {
+  const images = await update<Listing, string[] | null>(LISTINGS, (list) => {
+    const i = list.findIndex((l) => l.id === id);
+    if (i < 0) return null;
+    return list.splice(i, 1)[0].images;
   });
-}
-
-const EXT: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-};
-
-export function checkImages(files: File[]): string | null {
-  for (const f of files) {
-    if (!EXT[f.type]) return `${f.name}: JPG, PNG, WEBP эсвэл GIF зураг оруулна уу`;
-    if (f.size > MAX_IMAGE_BYTES) return `${f.name} 10MB-аас том байна`;
-  }
-  return null;
-}
-
-export async function saveImages(files: File[]) {
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
-  const names: string[] = [];
-  for (const f of files) {
-    const name = `${crypto.randomUUID()}.${EXT[f.type]}`;
-    await fs.writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await f.arrayBuffer()));
-    names.push(name);
-  }
-  return names;
-}
-
-// File names we generate are always uuid.ext; anything else is rejected (prevents path traversal).
-export function isUploadName(name: string) {
-  return /^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/.test(name);
-}
-
-export function contentType(name: string) {
-  const ext = name.split(".").pop();
-  return Object.entries(EXT).find(([, e]) => e === ext)?.[0] ?? "application/octet-stream";
+  if (!images) return false;
+  await deleteUploads(images);
+  return true;
 }
 
 // Listings made before accounts existed belong to the first agent who signs up.
 export function claimUnowned(ownerId: string) {
-  return locked(async () => {
-    const list = await readAll();
-    let changed = false;
+  return update<Listing, void>(LISTINGS, (list) => {
     for (const l of list) {
       if (!l.ownerId) {
         l.ownerId = ownerId;
         l.soldPrice ??= null;
         l.commissionPct ??= null;
         l.soldAt ??= null;
-        changed = true;
       }
     }
-    if (changed) await writeAll(list);
   });
 }

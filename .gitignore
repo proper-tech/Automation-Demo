@@ -4,5 +4,5 @@ node_modules
 next-env.d.ts
 *.tsbuildinfo
 .env
-# Agent dashboard listings and photos (local file store)
+# Local development database (data/pglite) and files from the earlier file store
 /data

@@ -1,12 +1,11 @@
-// Tiny JSON-file collections under data/ (git-ignored). Good enough for a demo on one server;
-// swap for a database (Postgres) before running several servers or serverless.
-import { promises as fs } from "fs";
-import path from "path";
-
-export const DATA_DIR = path.join(process.cwd(), "data");
+// Small document store: each collection (agents.json, listings.json, ...) is one JSON document
+// kept in the database (see lib/db.ts). The names keep their ".json" suffix from the earlier file store.
+// Updates are read-modify-write under a lock, so concurrent requests - also across several
+// server instances - cannot overwrite each other.
+import { getDb, query } from "./db";
 
 let queue: Promise<unknown> = Promise.resolve();
-// Serialise every write in this process so concurrent requests don't clobber a file.
+// Serialise work inside this process.
 export function locked<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn, fn);
   queue = run.catch(() => undefined);
@@ -14,30 +13,49 @@ export function locked<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export async function readJson<T>(name: string, fallback: T): Promise<T> {
-  try {
-    return JSON.parse(await fs.readFile(path.join(DATA_DIR, name), "utf8")) as T;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return fallback;
-    throw e;
-  }
+  const rows = await query(`SELECT data FROM collections WHERE name = $1`, [name]);
+  if (!rows[0]) return fallback;
+  const data = rows[0].data;
+  return (typeof data === "string" ? JSON.parse(data) : data) as T;
 }
+
+const UPSERT = `INSERT INTO collections (name, data) VALUES ($1, $2::text::jsonb)
+  ON CONFLICT (name) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
 
 export async function writeJson(name: string, value: unknown) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const file = path.join(DATA_DIR, name);
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2));
-  await fs.rename(tmp, file);
+  await query(UPSERT, [name, JSON.stringify(value)]);
 }
 
-// Read-modify-write a collection under the lock.
-export function update<T, R>(name: string, fn: (rows: T[]) => R | Promise<R>): Promise<R> {
-  return locked(async () => {
-    const rows = await readJson<T[]>(name, []);
-    const result = await fn(rows);
-    await writeJson(name, rows);
+// Read-modify-write one document. fn changes the document in place and may return a result.
+export async function mutate<T, R>(name: string, fallback: T, fn: (doc: T) => R | Promise<R>): Promise<R> {
+  const db = await getDb();
+  if (db.kind === "pglite") {
+    // Embedded database: one process, so an in-process lock is enough.
+    return locked(async () => {
+      const doc = await readJson<T>(name, fallback);
+      const result = await fn(doc);
+      await writeJson(name, doc);
+      return result;
+    });
+  }
+  // Postgres: lock the row for the duration, so other server instances wait their turn.
+  return db.tx(async (q) => {
+    await q(`INSERT INTO collections (name, data) VALUES ($1, $2::text::jsonb) ON CONFLICT (name) DO NOTHING`, [
+      name,
+      JSON.stringify(fallback),
+    ]);
+    const rows = await q(`SELECT data FROM collections WHERE name = $1 FOR UPDATE`, [name]);
+    const raw = rows[0].data;
+    const doc = (typeof raw === "string" ? JSON.parse(raw) : raw) as T;
+    const result = await fn(doc);
+    await q(`UPDATE collections SET data = $2::text::jsonb, updated_at = now() WHERE name = $1`, [name, JSON.stringify(doc)]);
     return result;
   });
+}
+
+// Read-modify-write a list collection.
+export function update<T, R>(name: string, fn: (rows: T[]) => R | Promise<R>): Promise<R> {
+  return mutate<T[], R>(name, [], fn);
 }
 
 export const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
