@@ -86,6 +86,7 @@ export default function PrivacyPage() {
               илгээхгүй. AI-аар зарын тайлбар бичүүлэхэд зарын мэдээлэл, зургийг илгээнэ.
             </li>
             <li><strong>Vercel, Neon:</strong> апп-ыг байршуулах, өгөгдлийн санг хадгалах.</li>
+            <li><strong>OpenFreeMap:</strong> «Зарын явц» хуудсанд газрын зураг харуулах. Хөтөч тань зургийг шууд татдаг тул IP хаяг, харж буй газрын хэсэг дамжина.</li>
             <li>Хууль ёсны шаардлагаар эрх бүхий байгууллагад.</li>
           </ul>
           <p>
@@ -192,6 +193,7 @@ export default function PrivacyPage() {
               description, we send the listing details and photos.
             </li>
             <li><strong>Vercel and Neon:</strong> to host the app and its database.</li>
+            <li><strong>OpenFreeMap:</strong> to show the map on the agent’s listing progress page. The browser loads it directly, so the IP address and the area viewed reach that service.</li>
             <li>Authorities, where the law requires it.</li>
           </ul>
           <p>

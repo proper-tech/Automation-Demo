@@ -2,6 +2,7 @@
 // Listings are the "listings.json" collection in the database (lib/store.ts); photos are in lib/uploads.ts.
 import crypto from "crypto";
 import { deleteComparablesOf } from "./comparables";
+import { type Point, pointOrNull } from "./geo";
 import { LIMITS } from "./limits";
 import { deleteOpens } from "./linkOpens";
 import { readJson, update } from "./store";
@@ -26,6 +27,8 @@ export type Listing = {
   currency: string;
   district: string;
   address: string;
+  // Point on the map, set by the agent. Older rows lack it.
+  location?: Point | null;
   areaSqm: number | null;
   rooms: number | null;
   bathrooms: number | null;
@@ -78,6 +81,7 @@ export function sanitize(input: Record<string, unknown>): ListingInput {
   if (has("currency")) out.currency = str(input.currency, 8).toUpperCase() || "MNT";
   if (has("district")) out.district = str(input.district, LIMITS.district);
   if (has("address")) out.address = str(input.address, LIMITS.address);
+  if (has("location")) out.location = pointOrNull(input.location);
   if (has("areaSqm")) out.areaSqm = num(input.areaSqm);
   if (has("rooms")) out.rooms = num(input.rooms);
   if (has("bathrooms")) out.bathrooms = num(input.bathrooms);
