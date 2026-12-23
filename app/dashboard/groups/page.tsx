@@ -32,7 +32,7 @@ export default function GroupsPage() {
   }
 
   async function remove(g: Group) {
-    if (!window.confirm(`«${g.name}» бүлгийг жагсаалтаас хасах уу? Өмнөх хуваалцсан бүртгэл хэвээр үлдэнэ.`)) return;
+    if (!window.confirm(`«${g.name}» группийг жагсаалтаас хасах уу? Өмнөх хуваалцсан бүртгэл хэвээр үлдэнэ.`)) return;
     await fetch(`/api/groups/${g.id}`, { method: "DELETE" });
     setGroups((x) => x!.filter((y) => y.id !== g.id));
   }
@@ -41,22 +41,22 @@ export default function GroupsPage() {
     <div className="page simple">
       <header className="page-head">
         <div>
-          <h1>Миний бүлгүүд</h1>
-          <p className="muted">Зар тавьдаг Facebook бүлгүүдээ энд нэг удаа нэмнэ. Зар бүрийн «Хуваалцах» хэсэгт эдгээр гарч ирнэ.</p>
+          <h1>ФБ Группууд</h1>
+          <p className="muted">Зар тавьдаг Facebook группуудаа энд нэг удаа нэмнэ. Зар бүрийн «Хуваалцах» хэсэгт эдгээр гарч ирнэ.</p>
         </div>
       </header>
 
       <section className="card">
-        <h2>Шинэ бүлэг</h2>
+        <h2>Шинэ групп</h2>
         <GroupForm onAdded={(g) => setGroups((x) => [...(x ?? []), g])} />
       </section>
 
       <section className="card">
-        <h2>Хадгалсан бүлгүүд {groups && groups.length > 0 && <span className="muted small">({groups.length})</span>}</h2>
+        <h2>Хадгалсан группууд {groups && groups.length > 0 && <span className="muted small">({groups.length})</span>}</h2>
         {groups === null ? (
           <Loading rows={2} bare />
         ) : groups.length === 0 ? (
-          <p className="muted">Одоогоор бүлэг алга.</p>
+          <p className="muted">Одоогоор групп алга.</p>
         ) : (
           <ul className="group-rows">
             {groups.map((g) => (
@@ -64,7 +64,7 @@ export default function GroupsPage() {
                 <div className="group-top">
                   {editing === g.id ? (
                     <form className="paste-row" onSubmit={(e) => { e.preventDefault(); rename(g); }}>
-                      <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.groupName} autoFocus aria-label="Бүлгийн нэр" />
+                      <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.groupName} autoFocus aria-label="Группийн нэр" />
                       <button className="btn primary sm" disabled={!name.trim()}>Хадгалах</button>
                       <button type="button" className="btn ghost sm" onClick={() => setEditing("")}>Болих</button>
                     </form>

@@ -101,7 +101,7 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
       <header className="page-head">
         <div>
           <Link href="/dashboard/listings" className="muted small">← Миний зарууд</Link>
-          <h1>Бүлгүүдэд хуваалцах</h1>
+          <h1>ФБ Группуудад хуваалцах</h1>
           <p className="muted">{listing.title}</p>
         </div>
       </header>
@@ -137,18 +137,18 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
 
       <section className="card share-step">
         <div className="card-head">
-          <h2><span className="step-n">2</span> Бүлэг бүрт нийтлээд холбоосоо буулгах</h2>
+          <h2><span className="step-n">2</span> Групп бүрт нийтлээд холбоосоо буулгах</h2>
           {groups.length > 0 && <span className="share-count">{doneCount}/{groups.length}</span>}
         </div>
         <p className="muted small how">
-          «Нээх» дарж бүлэгтээ ороод пост хийнэ. Пост гарсны дараа постын «...» цэснээс «Холбоос хуулах»-ыг дараад энд буулгана.
+          «Нээх» дарж группт ороод пост хийнэ. Пост гарсны дараа постын «...» цэснээс «Холбоос хуулах»-ыг дараад энд буулгана.
         </p>
 
         {loading ? (
           <p className="muted">Ачаалж байна…</p>
         ) : groups.length === 0 ? (
           <div className="group-empty">
-            <p><strong>Танд хадгалсан бүлэг алга.</strong> Зар тавьдаг бүлгүүдээ нэг удаа нэмчихвэл дараа нь эндээс шууд орно.</p>
+            <p><strong>Танд хадгалсан групп алга.</strong> Зар тавьдаг группуудаа нэг удаа нэмчихвэл дараа нь эндээс шууд орно.</p>
             <GroupForm compact onAdded={(g) => setGroups((x) => [...x, g])} />
           </div>
         ) : (
@@ -163,7 +163,7 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
                 listingId={listing.id}
                 onSaved={(s) => {
                   setShares((x) => [s, ...x]);
-                  flash(`«${g.name}» бүлэгт хуваалцсан гэж бүртгэлээ.`);
+                  flash(`«${g.name}» группт хуваалцсан гэж бүртгэлээ.`);
                 }}
                 onUndo={async (s) => {
                   await fetch(`/api/listings/${listing.id}/shares?share=${s.id}`, { method: "DELETE" });
@@ -179,8 +179,8 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
             <GroupForm compact onAdded={(g) => { setGroups((x) => [...x, g]); setShowAdd(false); }} />
           ) : (
             <div className="group-links">
-              <button className="link" onClick={() => setShowAdd(true)}><Icon name="plus" size={14} /> Өөр бүлэг нэмэх</button>
-              <Link href="/dashboard/groups" className="link muted">Бүлгүүдээ засах</Link>
+              <button className="link" onClick={() => setShowAdd(true)}><Icon name="plus" size={14} /> Өөр групп нэмэх</button>
+              <Link href="/dashboard/groups" className="link muted">Группуудаа засах</Link>
             </div>
           ))}
       </section>
