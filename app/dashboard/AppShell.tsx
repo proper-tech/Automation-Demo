@@ -16,7 +16,7 @@ import { MenuMorph } from "./motion";
 const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
   { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
   { href: "/dashboard/listings", label: "Миний зарууд", icon: "building" },
-  { href: "/dashboard/groups", label: "Миний бүлгүүд", icon: "share" },
+  { href: "/dashboard/groups", label: "ФБ Группууд", icon: "share" },
   { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" },
   { href: "/dashboard/viewings", label: "Үзлэгүүд", icon: "calendar" },
 ];
@@ -111,11 +111,11 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
           <div className="brand">
             <Logo sub={agent.agency || "Үл хөдлөх хөрөнгө"} />
           </div>
-          {/* Centred between the logo and the account row. */}
+          <Link href="/dashboard/listings/new" className="side-cta">
+            <Icon name="plus" /> Шинэ зар оруулах
+          </Link>
+          {/* Centred between the button and the account row. */}
           <div className="side-mid">
-            <Link href="/dashboard/listings/new" className="side-cta">
-              <Icon name="plus" /> Шинэ зар оруулах
-            </Link>
             <nav className="side-nav">{NAV.map(link)}</nav>
             <span className="side-group">Бусад</span>
             <nav className="side-nav">{(admin ? [ADMIN_NAV, ...NAV_BOTTOM] : NAV_BOTTOM).map(link)}</nav>
