@@ -37,7 +37,7 @@ export default function GroupForm({ onAdded, compact }: { onAdded: (g: Group) =>
   return (
     <form className={compact ? "group-form compact" : "group-form"} onSubmit={submit}>
       <label className="field">
-        <span>Бүлгийн холбоос</span>
+        <span>Группийн холбоос</span>
         <input type="url" inputMode="url" placeholder="facebook.com/groups/..." value={url} onChange={(e) => setUrl(e.target.value)} maxLength={LIMITS.link} required />
       </label>
       <label className="field">
@@ -45,7 +45,7 @@ export default function GroupForm({ onAdded, compact }: { onAdded: (g: Group) =>
         <input type="text" placeholder="Жишээ нь: Байр зарна, түрээслэнэ" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.groupName} />
       </label>
       <button className="btn primary" disabled={busy || !url.trim()}>
-        <Icon name="plus" /> {busy ? "Хадгалж байна…" : "Бүлэг нэмэх"}
+        <Icon name="plus" /> {busy ? "Хадгалж байна…" : "Групп нэмэх"}
       </button>
       {err && <p className="field-err">{err}</p>}
     </form>

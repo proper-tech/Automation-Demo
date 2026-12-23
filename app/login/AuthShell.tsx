@@ -5,7 +5,7 @@ export function AuthShell({ title, children }: { title: string; children: React.
   return (
     <main className="auth">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="auth-photo" src="/login-penthouse.jpg" alt="" />
+      <img className="auth-photo" src="/login-penthouse-wide.jpg" alt="" />
       <div className="auth-card">
         <Logo />
         <h1>{title}</h1>

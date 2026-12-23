@@ -402,11 +402,11 @@ function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; ti
           <ol className="journey-steps">
             <li className="done"><span className="n"><Icon name="check" size={16} /></span><div><strong>Хадгалагдсан</strong><span>Таны зар системд орсон.</span></div></li>
             <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Facebook, Instagram-д гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 30 минутын дотор.</span></div></li>
-            <li><span className="n">3</span><div><strong>Бүлгүүдэд хуваалцах</strong><span>Өөрийн Facebook-ээс зар тавьдаг бүлгүүддээ хуваалцана. Зураг, текст нь бэлэн.</span></div></li>
+            <li><span className="n">3</span><div><strong>ФБ Группуудад хуваалцах</strong><span>Өөрийн Facebook-ээс зар тавьдаг группууддаа хуваалцана. Зураг, текст нь бэлэн.</span></div></li>
           </ol>
           <p className="warn-line"><Icon name="alert" size={16} /> «Гараар пост» хэсгээс дахин пост хийх хэрэггүй. Нэг зар хоёр удаа гарна.</p>
           <div className="saved-actions">
-            <Link href={`/dashboard/listings/${id}/share`} className="btn primary"><Icon name="share" /> Одоо бүлгүүдэд хуваалцах</Link>
+            <Link href={`/dashboard/listings/${id}/share`} className="btn primary"><Icon name="share" /> Одоо ФБ Группуудад хуваалцах</Link>
             <Link href="/dashboard/listings/new" className="btn ghost"><Icon name="plus" /> Дахин шинэ зар оруулах</Link>
           </div>
         </>

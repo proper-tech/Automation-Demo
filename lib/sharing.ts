@@ -71,14 +71,14 @@ export async function listGroups(ownerId: string) {
 
 export function addGroup(ownerId: string, input: Record<string, unknown>) {
   const url = normalizeGroupUrl(input.url);
-  if (!url) throw new ShareError("Facebook бүлгийн холбоосыг оруулна уу. Жишээ нь: facebook.com/groups/...");
+  if (!url) throw new ShareError("Facebook группийн холбоосыг оруулна уу. Жишээ нь: facebook.com/groups/...");
   const name = str(input.name, LIMITS.groupName) || url.split("/").pop()!;
   return update<Group, Group>(GROUPS, (rows) => {
     if (rows.some((g) => g.ownerId === ownerId && g.url.toLowerCase() === url.toLowerCase())) {
-      throw new ShareError("Энэ бүлэг таны жагсаалтад аль хэдийн байна");
+      throw new ShareError("Энэ групп таны жагсаалтад аль хэдийн байна");
     }
     if (rows.filter((g) => g.ownerId === ownerId).length >= LIMITS.groupsPerAgent) {
-      throw new ShareError(`Хамгийн ихдээ ${LIMITS.groupsPerAgent} бүлэг хадгална`);
+      throw new ShareError(`Хамгийн ихдээ ${LIMITS.groupsPerAgent} групп хадгална`);
     }
     const g: Group = { id: crypto.randomUUID(), ownerId, name, url, createdAt: new Date().toISOString() };
     rows.push(g);
@@ -88,7 +88,7 @@ export function addGroup(ownerId: string, input: Record<string, unknown>) {
 
 export function renameGroup(ownerId: string, id: string, name: unknown) {
   const clean = str(name, LIMITS.groupName);
-  if (!clean) throw new ShareError("Бүлгийн нэрээ оруулна уу");
+  if (!clean) throw new ShareError("Группийн нэрээ оруулна уу");
   return update<Group, Group | null>(GROUPS, (rows) => {
     const g = rows.find((x) => x.id === id && x.ownerId === ownerId);
     if (g) g.name = clean;
@@ -116,9 +116,9 @@ export async function listShares(agentId: string, listingId?: string) {
 
 export async function recordShare(agentId: string, listingId: string, input: Record<string, unknown>) {
   const group = (await listGroups(agentId)).find((g) => g.id === input.groupId);
-  if (!group) throw new ShareError("Бүлэг олдсонгүй");
+  if (!group) throw new ShareError("Групп олдсонгүй");
   const postUrl = normalizePostUrl(input.postUrl, group.url);
-  if (!postUrl) throw new ShareError("Бүлэгт гарсан постынхоо холбоосыг буулгана уу (facebook.com/...)");
+  if (!postUrl) throw new ShareError("Группт гарсан постынхоо холбоосыг буулгана уу (facebook.com/...)");
   return update<Share, Share>(SHARES, (rows) => {
     if (rows.some((s) => s.agentId === agentId && s.postUrl === postUrl)) {
       throw new ShareError("Энэ холбоос аль хэдийн бүртгэгдсэн байна");

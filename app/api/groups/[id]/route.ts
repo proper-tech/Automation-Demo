@@ -2,7 +2,7 @@ import { deleteGroup, renameGroup, ShareError } from "@/lib/sharing";
 import { requireAgent } from "@/lib/session";
 
 type Ctx = { params: Promise<{ id: string }> };
-const notFound = () => Response.json({ error: "Бүлэг олдсонгүй" }, { status: 404 });
+const notFound = () => Response.json({ error: "Групп олдсонгүй" }, { status: 404 });
 
 // PATCH { name }
 export async function PATCH(req: Request, { params }: Ctx) {

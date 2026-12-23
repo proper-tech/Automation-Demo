@@ -358,10 +358,10 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
       <section className="card share-task">
         <div className="share-task-head">
           <div>
-            <h2><Icon name="share" /> Бүлгүүдэд хуваалцах</h2>
-            <p className="muted">Зар тавьдаг Facebook бүлгүүдээ нэмчихвэл өдөр бүр аль зарыг хаана хуваалцахыг энд харуулна.</p>
+            <h2><Icon name="share" /> ФБ Группуудад хуваалцах</h2>
+            <p className="muted">Зар тавьдаг Facebook группуудаа нэмчихвэл өдөр бүр аль зарыг хаана хуваалцахыг энд харуулна.</p>
           </div>
-          <Link href="/dashboard/groups" className="btn primary"><Icon name="plus" /> Бүлэг нэмэх</Link>
+          <Link href="/dashboard/groups" className="btn primary"><Icon name="plus" /> Групп нэмэх</Link>
         </div>
       </section>
     );
@@ -370,7 +370,7 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
     <section className={done ? "card share-task done" : "card share-task"}>
       <div className="share-task-head">
         <div>
-          <h2><Icon name="share" /> {done ? "Өнөөдрийн хуваалцах ажил дууслаа" : `Өнөөдөр ${s.goal} бүлэгт хуваалцаарай`}</h2>
+          <h2><Icon name="share" /> {done ? "Өнөөдрийн хуваалцах ажил дууслаа" : `Өнөөдөр ${s.goal} группт хуваалцаарай`}</h2>
           <p className="muted">
             {s.doneToday} / {s.goal} хийсэн{done && s.next.length > 0 ? ". Илүү хуваалцвал илүү олон хүн харна." : ""}
           </p>
@@ -392,7 +392,7 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
                 )}
                 <span className="t">
                   <strong>{l.title}</strong>
-                  <small className="muted">{l.openGroups} бүлэгт хуваалцаагүй</small>
+                  <small className="muted">{l.openGroups} группт хуваалцаагүй</small>
                 </span>
                 <span className="btn primary sm">Хуваалцах</span>
               </Link>
@@ -402,9 +402,9 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
       ) : (
         <p className="muted small">
           {s.groups === 0 ? (
-            <>Хуваалцах бүлэг алга. <Link href="/dashboard/groups">Бүлгээ нэмэх</Link></>
+            <>Хуваалцах групп алга. <Link href="/dashboard/groups">Групп нэмэх</Link></>
           ) : (
-            "Идэвхтэй бүх зараа сүүлийн 7 хоногт бүх бүлэгтээ хуваалцсан байна."
+            "Идэвхтэй бүх зараа сүүлийн 7 хоногт бүх группт хуваалцсан байна."
           )}
         </p>
       )}
