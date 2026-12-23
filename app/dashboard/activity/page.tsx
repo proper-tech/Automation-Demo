@@ -25,7 +25,7 @@ export default function ActivityPage() {
   const [shown, setShown] = useState(STEP);
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
-  if (!data) return <Loading rows={3} narrow />;
+  if (!data) return <Loading rows={3} />;
 
   const items = data.items.filter((i) => !kind || i.kind === kind);
   const days: { day: string; items: ActivityItem[] }[] = [];
@@ -37,7 +37,7 @@ export default function ActivityPage() {
   const choose = (k: ActivityKind | "") => { setKind(k); setShown(STEP); };
 
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head">
         <div>
           <h1>Сүүлийн үйлдлүүд</h1>
