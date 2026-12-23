@@ -101,14 +101,14 @@ lib/graph.ts                # Graph API helper-ууд
 
 ### Facebook автоматжуулалтад зориулсан API
 
-`.env.local` дотор `AUTOMATION_API_KEY` тохируулаад хүсэлт бүрт `Authorization: Bearer <түлхүүр>` илгээнэ. Түлхүүртэй хүсэлт бүх агентын зарыг уншиж, зөвхөн `status`-ыг өөрчилнө.
+`.env.local` дотор `AUTOMATION_API_KEY` тохируулаад хүсэлт бүрт `Authorization: Bearer <түлхүүр>` илгээнэ. Түлхүүртэй хүсэлт бүх агентын зарыг уншиж, зөвхөн `status` болон Page-ийн постын холбоосыг (`pagePostId`, `pagePostUrl`) өөрчилнө.
 
 | Хүсэлт | Үр дүн |
 | --- | --- |
 | `GET /api/listings?status=ready` | Пост хийхэд бэлэн заруудын жагсаалт `{ listings: [...] }` (`ownerId`-тэй) |
 | `GET /api/listings/{id}` | Нэг зарын бүх талбар |
 | `GET /api/listings/{id}/post` | Бэлэн пост: `{ id, status, message, images, link }` |
-| `PATCH /api/listings/{id}` JSON `{ "status": "posted" }` | Пост хийснээ тэмдэглэх |
+| `PATCH /api/listings/{id}` JSON `{ "status": "posted", "pagePostId": "<page id>_<post id>" }` | Пост хийснээ тэмдэглэх. `pagePostId` (эсвэл `pagePostUrl`) илгээвэл агентууд тэр постыг группүүддээ шууд хуваалцана |
 
 `status`: `draft`, `ready`, `posted`, `sold`. `dealType`: `sale`, `rent`. `propertyType`: `apartment`, `house`, `land`, `office`, `commercial`.
 

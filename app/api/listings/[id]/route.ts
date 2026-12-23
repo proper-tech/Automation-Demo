@@ -62,8 +62,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
       if (bad) return Response.json({ error: bad }, { status: 400 });
       images = [...keep, ...(await saveImages(files))];
     }
-    // The automation may only change the status.
-    const patch = who.automation ? sanitize({ status: fields.status }) : sanitize(fields);
+    // The automation may only change the status and say where the Page post is.
+    const patch = who.automation
+      ? sanitize(Object.fromEntries(["status", "pagePostUrl", "pagePostId"].filter((k) => k in fields).map((k) => [k, fields[k]])))
+      : sanitize(fields);
     if (who.automation) images = undefined;
     if ("title" in patch && !patch.title) {
       return Response.json({ error: "Гарчиг оруулна уу" }, { status: 400 });

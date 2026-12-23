@@ -43,7 +43,7 @@ export function activityFeed(d: { listings: Listing[]; clients: Client[]; viewin
     add(l.postedAt, "facebook", "Facebook-т нийтэлсэн", l.title, href);
     if (l.status === "sold") add(l.soldAt, "deal", l.dealType === "rent" ? "Түрээслүүлсэн" : "Зарсан", l.title, href);
   }
-  for (const s of d.shares) add(s.sharedAt, "facebook", `«${s.groupName}» группт хуваалцсан`, listingName(s.listingId), s.postUrl);
+  for (const s of d.shares) add(s.sharedAt, "facebook", `«${s.groupName}» группт хуваалцсан`, listingName(s.listingId), s.postUrl || `/dashboard/listings/${s.listingId}/share`);
   for (const c of d.clients) {
     const href = `/dashboard/clients/${c.id}`;
     add(c.createdAt, "client", "Шинэ үйлчлүүлэгч", c.name, href);

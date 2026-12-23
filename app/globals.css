@@ -1242,3 +1242,28 @@ input[type="date"] { width: 100%; min-height: 50px; font: inherit; color: var(--
   .qtable { font-size: 15px; }
   .qtable th, .qtable td { padding: 9px 5px; }
 }
+
+/* ---- Sharing the Page post to groups, reminder ---- */
+.share-how { margin: 0 0 14px; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.share-how b { color: var(--text); font-weight: 600; }
+button.share-next-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-bottom: 14px; }
+.share-all-done { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; }
+.group-row.opened { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.confirm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.confirm-row > span { flex: 1 1 200px; font-weight: 600; }
+.page-post-card p { margin: 0 0 6px; }
+.page-post-card .paste-row { margin-top: 6px; }
+details.fallback > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+details.fallback > summary::-webkit-details-marker { display: none; }
+details.fallback > summary h2 { margin: 0; }
+details.fallback > summary h2::after { content: "▾"; font-size: 14px; color: var(--muted); margin-left: 6px; }
+details.fallback[open] > summary { margin-bottom: 14px; }
+details.fallback .posttext { margin-top: 14px; max-height: 240px; }
+.share-task-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.reminder-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.reminder-set b { color: var(--text); }
+.reminder-set input[type="time"] { width: auto; margin: 0; padding: 4px 8px; }
+.reminder-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1124px; margin: 20px auto 0; width: calc(100% - 56px); padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--accent); font-size: 14px; }
+.reminder-bar > span { flex: 1 1 220px; }
+@media (max-width: 700px) { .share-task-side { align-items: stretch; width: 100%; } }
+@media (max-width: 700px) { .reminder-bar { width: calc(100% - 32px); margin-top: 14px; } }
