@@ -4,6 +4,7 @@ import { DEAL_LABEL, formatPrice, PROPERTY_LABEL } from "@/lib/postText";
 import { getAgent } from "@/lib/session";
 import { Icon } from "@/app/dashboard/Icon";
 import { ThemeToggle } from "../../components/ThemeToggle";
+import { CountOpen } from "./CountOpen";
 
 // Public page an agent sends to clients (Messenger, Viber, SMS). Drafts are not shown.
 async function load(id: string) {
@@ -47,6 +48,7 @@ export default async function PublicListing({ params }: { params: Promise<{ id: 
 
   return (
     <main className="public">
+      <CountOpen id={l.id} />
       <div className="pub-top"><ThemeToggle compact /></div>
       <article className="pub-card">
         {l.status === "sold" && <div className="pub-sold">{l.dealType === "rent" ? "Түрээслэгдсэн" : "Зарагдсан"}</div>}

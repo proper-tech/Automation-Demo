@@ -2,6 +2,7 @@
 import { deleteAllKeys } from "./aiKeys";
 import { deactivatePage } from "./bot";
 import { getPageForAgent, listPages, removeMembership } from "./fbPages";
+import { deleteOpens } from "./linkOpens";
 import type { Listing } from "./listings";
 import { AuthError, passwordMatches } from "./session";
 import { update } from "./store";
@@ -37,7 +38,8 @@ export async function deleteAccount(agentId: string, password: unknown) {
 
   const listings = await removeWhere<Listing>("listings.json", (l) => l.ownerId === agentId);
   await deleteUploads(listings.flatMap((l) => l.images));
-  for (const name of ["clients.json", "viewings.json", "groups.json"]) {
+  await deleteOpens(listings.map((l) => l.id));
+  for (const name of ["clients.json", "viewings.json", "groups.json", "tasks.json", "goals.json"]) {
     await removeWhere<{ ownerId: string }>(name, (r) => r.ownerId === agentId);
   }
   for (const name of ["shares.json", "usage.json", "sessions.json", "access-links.json"]) {

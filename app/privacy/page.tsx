@@ -63,6 +63,7 @@ export default function PrivacyPage() {
           <h3>Автоматаар</h3>
           <ul>
             <li>Нэвтрэлтийг хадгалах шаардлагатай cookie. Зар сурталчилгааны cookie ашигладаггүй.</li>
+            <li>Нийтэд харагдах зарын хуудсыг өдөрт хэдэн удаа нээснийг тоолно. Хэн нээснийг бүртгэхгүй.</li>
             <li>Байршуулалтын үйлчилгээ IP хаяг, хүсэлтийн цаг зэрэг техникийн бүртгэл хөтөлж болно.</li>
           </ul>
 
@@ -163,6 +164,7 @@ export default function PrivacyPage() {
           <h3>Automatically</h3>
           <ul>
             <li>A cookie needed to keep you logged in. We do not use advertising cookies.</li>
+            <li>We count how many times a public listing page is opened each day. We do not record who opened it.</li>
             <li>Our hosting provider may keep technical logs such as IP address and request time.</li>
           </ul>
 
