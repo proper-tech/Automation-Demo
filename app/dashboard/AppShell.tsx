@@ -8,6 +8,7 @@ import { AgentContext } from "./AgentContext";
 import { Icon, type IconName } from "./Icon";
 import { motion, MotionConfig } from "motion/react";
 import { Logo } from "../components/Logo";
+import { ThemeToggle } from "../components/ThemeToggle";
 import CountUp from "../components/reactbits/CountUp";
 import { MenuMorph } from "./motion";
 
@@ -85,18 +86,22 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
       <div className="shell">
         <header className="mobilebar">
           <span className="brand-sm"><Logo /></span>
+          <ThemeToggle />
         </header>
         <aside className={open ? "sidebar open" : "sidebar"}>
           <div className="brand">
             <Logo sub={agent.agency || "Үл хөдлөх хөрөнгө"} />
           </div>
-          <Link href="/dashboard/listings/new" className="side-cta">
-            <Icon name="plus" /> Шинэ зар оруулах
-          </Link>
-          <nav className="side-nav">{NAV.map(link)}</nav>
-          <div className="side-foot">
+          {/* Centred between the logo and the account row. */}
+          <div className="side-mid">
+            <Link href="/dashboard/listings/new" className="side-cta">
+              <Icon name="plus" /> Шинэ зар оруулах
+            </Link>
+            <nav className="side-nav">{NAV.map(link)}</nav>
             <span className="side-group">Бусад</span>
             <nav className="side-nav">{(admin ? [ADMIN_NAV, ...NAV_BOTTOM] : NAV_BOTTOM).map(link)}</nav>
+          </div>
+          <div className="side-foot">
             <div className="me">
               <span className="avatar-sm">{initials}</span>
               <div className="me-info">
@@ -104,7 +109,10 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
                 <span>{agent.email}</span>
               </div>
             </div>
-            <button className="side-link" onClick={logout}><Icon name="logout" /> Гарах</button>
+            <div className="side-buttons">
+              <ThemeToggle />
+              <button className="theme-toggle" onClick={logout}><Icon name="logout" /> Гарах</button>
+            </div>
           </div>
         </aside>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}

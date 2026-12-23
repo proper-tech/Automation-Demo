@@ -1,6 +1,6 @@
 /* Daylight: white cards on a pale green page, near-black text, one strong green for everything you can press.
    Yellow marks the brand and "you are here"; it is always a surface, never a text colour.
-   Light only: many agents' phones are set to dark, and dark screens were harder to read for them.
+   Light by default whatever the device setting is; ThemeToggle switches to the dark values below.
    Contrast on --card: --text 16:1, --muted 7.9:1, --accent 6.7:1. */
 :root {
   color-scheme: light;
@@ -22,6 +22,25 @@
   --shadow: 0 1px 2px rgba(20, 60, 40, 0.06);
   --sidebar: #ffffff;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1a15;
+  --card: #18261f;
+  --text: #eef6f1;
+  --muted: #b3c5bb;
+  --line: #2c4036;
+  --field-line: #7d9488;
+  --accent: #6fdcae;
+  --accent-soft: #1d3d2f;
+  --on-accent: #0b1f16;
+  --sun-soft: #40371a;
+  --ok: #74d68f;
+  --err: #ff9d94;
+  --amber: #f3bd62;
+  --shadow: none;
+  --sidebar: #142019;
 }
 
 * { box-sizing: border-box; }
@@ -238,7 +257,7 @@ button.big.ghost { background: var(--card); }
 .steps button.done { color: var(--text); }
 .steps .n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--line); color: var(--text); font-size: 16px; flex-shrink: 0; }
 .steps button.on .n { background: var(--accent); color: var(--on-accent); }
-.steps button.done .n { background: var(--ok); color: #fff; }
+.steps button.done .n { background: var(--ok); color: var(--on-accent); }
 @media (max-width: 640px) { .steps { grid-template-columns: repeat(2, 1fr); } }
 
 .bigdrop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 16px; border: 2px dashed var(--accent); border-radius: 14px; background: var(--accent-soft); cursor: pointer; text-align: center; margin-bottom: 16px; }
@@ -278,7 +297,7 @@ input.bigin, select.bigin, textarea.bigin { font-size: 18px; padding: 12px 14px;
 .more { margin: 16px 0 4px; font-size: 17px; }
 .agentrow { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
 .mic { font-size: 16px; padding: 6px 12px; background: var(--card); color: var(--accent); }
-.mic.on { background: var(--err); border-color: var(--err); color: #fff; }
+.mic.on { background: var(--err); border-color: var(--err); color: var(--on-accent); }
 .checklist { background: color-mix(in srgb, #d97706 10%, var(--card)); border: 1px solid #d97706; border-radius: 10px; padding: 10px 16px; margin-bottom: 14px; }
 .checklist p { margin: 0 0 4px; }
 .checklist ul { margin: 0; padding-left: 4px; list-style: none; }
@@ -332,7 +351,7 @@ table.usage th { font-size: 15px; color: var(--muted); font-weight: 500; }
 .me-info { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .me-info strong { color: var(--text); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .me-info span { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.avatar-sm { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; flex-shrink: 0; }
+.avatar-sm { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 15px; flex-shrink: 0; }
 .iconbtn { background: none; border: none; color: inherit; padding: 6px; border-radius: 8px; display: grid; place-items: center; }
 .iconbtn:hover { background: rgba(127,127,127,.15); }
 .mobilebar { display: none; }
@@ -659,10 +678,10 @@ button:not(:disabled):active, .btn:active, .btn-sm:active, .side-cta:active { tr
 
 /* 7. Menu icon morph: on phones the drawer opens below the top bar, so the X stays visible and tappable */
 @media (max-width: 900px) {
-  .mobilebar { z-index: 45; height: 52px; }
-  .sidebar { top: 52px; height: calc(100dvh - 52px); }
+  .mobilebar { z-index: 45; height: 60px; }
+  .sidebar { top: 60px; }
   .sidebar .brand { display: none; }
-  .scrim { top: 52px; }
+  .scrim { top: 60px; }
 }
 
 /* 9. Wizard steps slide in from the side you're heading to */
@@ -728,8 +747,8 @@ body { font-size: 18px; }
 .journey-steps li > div { display: flex; flex-direction: column; gap: 2px; }
 .journey-steps strong { font-size: 17px; }
 .journey-steps span:not(.n) { color: var(--muted); font-size: 17px; }
-.journey-steps li.done .n { background: var(--ok); border-color: var(--ok); color: #fff; }
-.journey-steps li.now .n { background: var(--amber); border-color: var(--amber); color: #fff; }
+.journey-steps li.done .n { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+.journey-steps li.now .n { background: var(--amber); border-color: var(--amber); color: var(--on-accent); }
 
 .status-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 900px) { .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -904,15 +923,17 @@ body { font-size: 18px; }
 .bot-actions .row { flex-wrap: nowrap; }
 
 /* ---- Login, signup, forgot, reset ---- */
-.auth { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--card); }
-.auth-photo { position: sticky; top: 0; display: block; width: 100%; height: 100dvh; object-fit: cover; }
-.auth-card { align-self: center; justify-self: center; width: 100%; max-width: 480px; padding: 48px 32px; display: grid; gap: 32px; }
+.auth { position: relative; isolation: isolate; min-height: 100dvh; display: grid; align-items: center; justify-items: end; padding: 24px clamp(24px, 8vw, 140px); }
+.auth-photo { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; }
+/* Square on a computer; it only grows taller when the form needs more room (signup). */
+.auth-card { width: 100%; max-width: 620px; min-height: 620px; padding: 36px 44px; display: grid; align-content: space-between; gap: 22px; background: var(--card); border-radius: 18px; box-shadow: 0 16px 48px rgba(0, 0, 0, .35); }
+.auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .auth-card h1 { margin: 0; font-size: 38px; line-height: 1.2; }
 .auth-card p { margin: 0; }
 .auth-lead { font-size: 20px; line-height: 1.55; }
 .auth .logo-mark { width: 44px; height: 44px; }
 .auth .logo-text strong { font-size: 22px; }
-.auth-form { display: grid; gap: 28px; }
+.auth-form { display: grid; gap: 22px; }
 .auth-form .field { margin: 0; gap: 10px; }
 .auth-form .field > :first-child { font-size: 19px; font-weight: 600; color: var(--text); }
 .auth-form .field input { min-height: 60px; padding: 14px 16px; font-size: 19px; border-width: 2px; border-radius: 12px; }
@@ -922,19 +943,34 @@ body { font-size: 18px; }
 .pw { display: flex; gap: 12px; }
 .auth-form .pw input { flex: 1; min-width: 0; }
 .auth-form .pw-toggle { min-width: 96px; background: var(--accent-soft); border-color: transparent; color: var(--accent); font-size: 18px; font-weight: 600; border-radius: 12px; }
-.auth-links { display: grid; gap: 8px; justify-items: start; }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; }
 .auth-links a { display: inline-flex; align-items: center; min-height: 48px; font-size: 19px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
 .contact { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
 .contact a { display: flex; align-items: center; gap: 18px; min-height: 80px; padding: 14px 20px; border: 2px solid var(--accent); border-radius: 14px; color: var(--accent); }
 .contact a:hover { background: var(--accent-soft); }
 .contact span { display: grid; min-width: 0; color: var(--muted); }
 .contact strong { font-size: 22px; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
-@media (max-width: 860px) {
-  .auth { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .auth-photo { position: static; height: 180px; object-position: 50% 48%; }
-  .auth-card { align-self: start; padding: 28px 24px 48px; gap: 28px; }
+@media (max-width: 700px) {
+  .auth { padding: 16px; }
+  .auth-card { min-height: 0; padding: 24px 20px; gap: 24px; }
   .auth-card h1 { font-size: 32px; }
 }
+
+/* ---- Light / dark switch ---- */
+.theme-toggle { min-height: 44px; padding: 6px 12px; background: none; border: 1px solid var(--field-line); color: var(--text); font-size: 16px; white-space: nowrap; }
+.theme-toggle:hover { background: var(--accent-soft); }
+.theme-toggle, .theme-toggle > span { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+[data-theme="light"] .to-light, [data-theme="dark"] .to-dark { display: none; }
+.mobilebar .theme-toggle { margin-left: auto; }
+.side-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.pub-top { max-width: 760px; margin: 0 auto 12px; display: flex; justify-content: flex-end; }
+.pub-top .theme-toggle { background: var(--card); }
+
+/* ---- Sidebar: the menu sits in the middle, the logo above it and the account below ---- */
+.side-mid { margin-block: auto; display: flex; flex-direction: column; gap: 6px; padding-block: 8px; }
+.side-mid .side-group { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sidebar .side-foot { margin-top: 0; }
+@media (min-width: 901px) and (max-height: 880px) { .side-mid .side-link { min-height: 40px; padding-block: 6px; } }
 
 /* ---- Easy to see, easy to hit ---- */
 p a, li a:not(.btn):not(.btn-sm) { text-underline-offset: 3px; }
@@ -943,7 +979,7 @@ button, .btn { min-height: 48px; }
 .btn.sm, .btn-sm, .tab, .chip-btn, .seg button, .iconbtn, .photo-actions button { min-height: 44px; }
 .btn.sm { display: inline-flex; align-items: center; }
 .thumb button { min-height: 0; width: 32px; height: 32px; }
-.side-link { min-height: 48px; }
+.side-link { min-height: 44px; }
 .side-cta { min-height: 54px; font-size: 18px; }
 .more-menu summary { min-height: 44px; display: inline-flex; align-items: center; font-size: 16px; color: var(--text); }
 input[type="text"], input[type="tel"], input[type="email"], input[type="password"], input[type="url"], input[type="number"], input[type="datetime-local"], select, textarea,
@@ -967,7 +1003,7 @@ input[type="tel"] { width: 100%; font: inherit; color: var(--text); border: 1px 
   .tabbar .on { color: var(--accent); font-weight: 700; background: var(--accent-soft); }
   .main { padding-bottom: 76px; }
   .page { padding: 22px 16px 40px; }
-  .sidebar { width: min(320px, 100vw); height: calc(100dvh - 52px - 68px - env(safe-area-inset-bottom)); }
+  .sidebar { width: min(320px, 100vw); height: calc(100dvh - 60px - 68px - env(safe-area-inset-bottom)); }
   .toast { bottom: 88px; }
   .bot-actions { bottom: 80px; }
 
