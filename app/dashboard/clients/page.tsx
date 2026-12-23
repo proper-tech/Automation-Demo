@@ -7,6 +7,7 @@ import type { Client, ClientStage } from "@/lib/crm";
 import { NEED_LABEL, STAGE_LABEL } from "@/lib/crmLabels";
 import { dateTime, moneyShort } from "@/lib/format";
 import { Icon } from "../Icon";
+import { Loading } from "../Loading";
 import ClientForm from "./ClientForm";
 import { LIMITS } from "@/lib/limits";
 
@@ -26,7 +27,7 @@ export default function ClientsPage() {
       .then((d) => setClients(d.clients ?? []));
   }, []);
 
-  if (!clients) return <div className="page"><p className="muted">Ачаалж байна…</p></div>;
+  if (!clients) return <Loading rows={3} />;
 
   const now = Date.now();
   const count = (s: ClientStage) => clients.filter((c) => c.stage === s).length;
@@ -41,7 +42,7 @@ export default function ClientsPage() {
       <header className="page-head">
         <div>
           <h1>Үйлчлүүлэгчид</h1>
-          <p className="muted">Хэн юу хайж байгаа, хэзээ залгахаа нэг дороос харна.</p>
+          <p className="muted wide-only">Хэн юу хайж байгаа, хэзээ залгахаа нэг дороос харна.</p>
         </div>
         <button className="btn primary" onClick={() => setAdding(true)}>
           <Icon name="plus" /> Үйлчлүүлэгч нэмэх

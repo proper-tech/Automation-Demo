@@ -7,6 +7,7 @@ import type { Listing, Status } from "@/lib/listings";
 import { moneyShort } from "@/lib/format";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
 import { Icon } from "../Icon";
+import { Loading } from "../Loading";
 import { LIMITS } from "@/lib/limits";
 import { AnimatePresence, motion } from "motion/react";
 import Magnet from "../../components/reactbits/Magnet";
@@ -149,10 +150,10 @@ export default function ListingsPage() {
       <header className="page-head">
         <div>
           <h1>Миний зарууд</h1>
-          <p className="muted">Зараа оруулаад «Нийтлэх» дарна. Facebook, Instagram-д систем өөрөө нийтэлнэ.</p>
+          <p className="muted wide-only">Зараа оруулаад «Нийтлэх» дарна. Facebook, Instagram-д систем өөрөө нийтэлнэ.</p>
         </div>
         <Magnet padding={40} magnetStrength={4} maxOffset={8}>
-          <Link href="/dashboard/listings/new" className="btn primary">
+          <Link href="/dashboard/listings/new" className="btn primary wide-only">
             <Icon name="plus" /> Шинэ зар
           </Link>
         </Magnet>
@@ -167,7 +168,7 @@ export default function ListingsPage() {
         />
       )}
 
-      <div className="toolbar">
+      <div className="toolbar listing-tools">
         <div className="tabs">
           {FILTERS.map((f) => (
             <button key={f.key} className={filter === f.key ? "tab on" : "tab"} onClick={() => setFilter(f.key)}>
@@ -197,7 +198,7 @@ export default function ListingsPage() {
       {toast && <p className="toast">{toast}</p>}
       {err && <p className="note err-note">{err}</p>}
       {loading ? (
-        <p className="muted">Ачаалж байна…</p>
+        <Loading rows={3} bare />
       ) : shown.length === 0 ? (
         <div className="card empty">
           {all.length === 0 ? (
@@ -210,7 +211,10 @@ export default function ListingsPage() {
               </Link>
             </>
           ) : (
-            <p className="muted">Шүүлтүүрт тохирох зар алга.</p>
+            <>
+              <p className="muted">{needle ? `«${q.trim()}» гэж хайхад тохирох зар алга.` : "Энэ төлөвт зар алга."}</p>
+              <button className="btn ghost" onClick={() => { setQ(""); setFilter("all"); }}>Бүх зарыг харах</button>
+            </>
           )}
         </div>
       ) : (
@@ -234,7 +238,7 @@ export default function ListingsPage() {
                 ) : (
                   <span className="noimg"><Icon name="building" size={28} /></span>
                 )}
-                <span className={`status floating s-${l.status}`}>{STATUS_LABEL[l.status]}</span>
+                <span className={`status floating s-${l.status}`}>{l.status === "sold" ? (l.dealType === "rent" ? "Түрээслэгдсэн" : "Зарагдсан") : STATUS_LABEL[l.status]}</span>
                 {l.images.length > 1 && <span className="imgcount">{l.images.length} зураг</span>}
               </Link>
               <div className="lbody">
@@ -253,6 +257,7 @@ export default function ListingsPage() {
                   {l.areaSqm !== null && <span>{l.areaSqm} м²</span>}
                   {l.rooms !== null && <span>{l.rooms} өрөө</span>}
                 </span>
+                {l.status === "posted" && l.postedAt && <span className="muted small">{shortDate(l.postedAt)}-нд нийтэлсэн</span>}
                 {l.status === "sold" && l.soldPrice !== null && (
                   <span className="sold-line">
                     Зарсан: {moneyShort(l.soldPrice, l.currency)}
@@ -263,25 +268,17 @@ export default function ListingsPage() {
               <div className="lactions">
                 {/* One clear next step per status. Posting itself is done by the automation, never by hand. */}
                 {l.status === "draft" && (
-                  <button className="btn primary sm" onClick={() => publish(l)}>
+                  <button className="btn primary sm next" onClick={() => publish(l)}>
                     <Icon name="send" size={14} /> Нийтлэх
                   </button>
                 )}
-                {l.status === "ready" && (
-                  <span className="state-pill wait"><Icon name="clock" size={14} /> Удахгүй гарна</span>
-                )}
-                {l.status === "posted" && (
-                  <span className="state-pill done">
-                    <Icon name="check" size={14} /> Гарсан{l.postedAt ? ` · ${shortDate(l.postedAt)}` : ""}
-                  </span>
-                )}
                 {(l.status === "ready" || l.status === "posted") && (
-                  <Link href={`/dashboard/listings/${l.id}/share`} className="btn primary sm">
+                  <Link href={`/dashboard/listings/${l.id}/share`} className="btn primary sm next">
                     <Icon name="share" size={14} /> Хуваалцах
                   </Link>
                 )}
                 {l.status === "sold" && (
-                  <button className="btn ghost sm" onClick={() => publish(l)}>
+                  <button className="btn ghost sm next" onClick={() => publish(l)}>
                     Дахин зарах
                   </button>
                 )}
@@ -387,7 +384,11 @@ function SoldDialog({
   );
 }
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString("mn-MN", { month: "short", day: "numeric" });
+// Written out here: browsers without Mongolian dates print "Dec 23".
+const shortDate = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}-р сарын ${d.getDate()}`;
+};
 
 // Shown right after saving, so the agent knows what happens next without asking anyone.
 function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; title: string; onClose: () => void }) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loading } from "../Loading";
 
 type Usage = {
   allowance: number;
@@ -24,6 +25,7 @@ type Usage = {
 const LABEL: Record<string, string> = {
   describe: "AI тайлбар бичих",
   enhance: "Зураг гэрэлтүүлэх",
+  chatbot: "Чатбот хариулт",
 };
 
 export default function UsagePage() {
@@ -38,7 +40,7 @@ export default function UsagePage() {
   }, []);
 
   if (err) return <div className="page"><p className="err">{err}</p></div>;
-  if (!u) return <div className="page"><p className="muted">Ачаалж байна…</p></div>;
+  if (!u) return <Loading rows={2} narrow />;
 
   const pct = Math.min(100, Math.round((u.used / Math.max(1, u.allowance)) * 100));
   const level = pct >= 100 ? "full" : pct >= 80 ? "high" : pct >= 50 ? "mid" : "low";

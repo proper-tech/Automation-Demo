@@ -1,4 +1,5 @@
 import { DESCRIBE_ESTIMATE, TEXT_MODEL } from "@/lib/ai";
+import { CHATBOT_CREDITS } from "@/lib/botAi";
 import { requireAgent } from "@/lib/session";
 import { CONFIRM_ABOVE, getUsage } from "@/lib/usage";
 
@@ -9,7 +10,7 @@ export async function GET() {
   return Response.json({
     ...(await getUsage(agent.id)),
     confirmAbove: CONFIRM_ABOVE,
-    prices: { describe: DESCRIBE_ESTIMATE, enhance: 0 },
+    prices: { describe: DESCRIBE_ESTIMATE, enhance: 0, chatbot: CHATBOT_CREDITS },
     model: TEXT_MODEL,
   });
 }

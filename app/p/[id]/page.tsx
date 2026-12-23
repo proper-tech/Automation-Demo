@@ -28,7 +28,7 @@ export default async function PublicListing({ params }: { params: Promise<{ id: 
   if (!data) {
     return (
       <main className="public">
-      <div className="pub-top"><ThemeToggle /></div>
+      <div className="pub-top"><ThemeToggle compact /></div>
         <div className="pub-card"><h1>Зар олдсонгүй</h1><p className="muted">Энэ зар устсан эсвэл нийтлэгдээгүй байна.</p></div>
       </main>
     );
@@ -47,7 +47,7 @@ export default async function PublicListing({ params }: { params: Promise<{ id: 
 
   return (
     <main className="public">
-      <div className="pub-top"><ThemeToggle /></div>
+      <div className="pub-top"><ThemeToggle compact /></div>
       <article className="pub-card">
         {l.status === "sold" && <div className="pub-sold">{l.dealType === "rent" ? "Түрээслэгдсэн" : "Зарагдсан"}</div>}
         {l.images.length > 0 && (

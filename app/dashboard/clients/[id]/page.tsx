@@ -9,6 +9,7 @@ import { NEED_LABEL, STAGE_LABEL, VIEWING_LABEL } from "@/lib/crmLabels";
 import { dateTime, inDays, moneyShort } from "@/lib/format";
 import { formatPrice, PROPERTY_LABEL } from "@/lib/postText";
 import { Icon } from "../../Icon";
+import { Loading } from "../../Loading";
 import ClientForm from "../ClientForm";
 import { LIMITS } from "@/lib/limits";
 
@@ -70,7 +71,7 @@ export default function ClientPage() {
   }
 
   if (err) return <div className="page"><p className="note err-note">{err}</p><Link href="/dashboard/clients">← Үйлчлүүлэгчид</Link></div>;
-  if (!d) return <div className="page"><p className="muted">Ачаалж байна…</p></div>;
+  if (!d) return <Loading rows={3} />;
   const c = d.client;
   const late = c.nextFollowUp && new Date(c.nextFollowUp).getTime() < Date.now() && c.stage !== "won" && c.stage !== "lost";
 

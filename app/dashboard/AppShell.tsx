@@ -45,6 +45,25 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
 
   useEffect(() => setOpen(false), [path]);
 
+  // Escape closes whatever is open on top. Clicking elsewhere closes a listing's "Бусад" menu.
+  useEffect(() => {
+    const menus = () => document.querySelectorAll<HTMLDetailsElement>("details.more-menu[open]");
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const dialog = document.querySelector<HTMLElement>(".modal-back");
+      if (dialog) dialog.click(); // every dialog closes when its backdrop is clicked
+      else menus().forEach((m) => { m.open = false; m.querySelector("summary")?.focus(); });
+      setOpen(false);
+    };
+    const onClick = (e: MouseEvent) => menus().forEach((m) => { if (!m.contains(e.target as Node)) m.open = false; });
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("click", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onClick);
+    };
+  }, []);
+
   // Credit balance: refresh on navigation and whenever an AI action reports new usage.
   useEffect(() => {
     const load = () =>
@@ -86,7 +105,7 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
       <div className="shell">
         <header className="mobilebar">
           <span className="brand-sm"><Logo /></span>
-          <ThemeToggle />
+          <ThemeToggle compact />
         </header>
         <aside className={open ? "sidebar open" : "sidebar"}>
           <div className="brand">

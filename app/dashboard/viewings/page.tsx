@@ -7,6 +7,7 @@ import type { Listing } from "@/lib/listings";
 import { VIEWING_LABEL } from "@/lib/crmLabels";
 import { dayLabel, fromLocalInput, inDays, timeOf, toLocalInput } from "@/lib/format";
 import { Icon } from "../Icon";
+import { Loading } from "../Loading";
 import { LIMITS } from "@/lib/limits";
 
 export default function ViewingsPage() {
@@ -43,7 +44,7 @@ export default function ViewingsPage() {
     load();
   }
 
-  if (!viewings) return <div className="page"><p className="muted">Ачаалж байна…</p></div>;
+  if (!viewings) return <Loading rows={2} />;
 
   const title = (id: string) => listings.find((l) => l.id === id)?.title ?? "Устгасан зар";
   const client = (id: string) => clients.find((c) => c.id === id);

@@ -1041,3 +1041,82 @@ input[type="tel"] { width: 100%; font: inherit; color: var(--text); border: 1px 
   .table td, .table td:nth-child(2) { display: block; padding: 0; border: none; }
   .table td.right { grid-column: 1 / -1; text-align: left; }
 }
+
+/* ================= Easier to use: order, alignment and phone layouts ================= */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Every page starts at the same left edge, so titles don't jump sideways between menu items. */
+.page.narrow { max-width: 1180px; }
+.page.narrow > * { max-width: 780px; }
+
+/* The general 48px button height turned this switch into a circle. The invisible edge keeps it easy to tap. */
+.switch { min-height: 0; width: 52px; height: 30px; position: relative; }
+.switch span { width: 22px; height: 22px; }
+.switch.on span { transform: translateX(22px); }
+.switch::after { content: ""; position: absolute; inset: -10px -8px; }
+
+.theme-toggle.compact { width: 44px; padding: 0; border-color: transparent; }
+
+.skeleton { display: grid; gap: 16px; }
+.sk { display: block; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 9%, var(--card)); animation: sk 1.3s ease-in-out infinite alternate; }
+.sk-title { width: min(280px, 60%); height: 36px; border-radius: 8px; }
+.sk-card { height: 116px; }
+@keyframes sk { to { opacity: .45; } }
+
+.toast .link { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; min-height: 0; padding: 4px; }
+
+/* Listing cards: the next step fills its own row, the rest line up underneath. */
+.lactions { display: grid; grid-template-columns: auto auto auto; gap: 8px; padding: 12px; }
+.lactions > * { justify-content: center; white-space: nowrap; }
+.lactions .xbtn > :not(.xbtn-label) { display: none; }
+.lactions .xbtn .xbtn-label { margin-left: 0; }
+.lactions .next { grid-column: 1 / -1; }
+.lactions .more-menu { margin-left: 0; grid-column: -2 / -1; }
+.lactions .more-menu summary { display: flex; justify-content: center; }
+.lactions .btn.sm { padding-inline: 8px; }
+
+/* Home: numbers take less room than the work above them. */
+.status-tile { padding: 12px 16px; }
+.status-tile strong { font-size: 26px; }
+
+@media (max-width: 900px) {
+  .wide-only, .btn.wide-only { display: none; }
+  .page-head { align-items: center; margin-bottom: 16px; }
+  .page-head h1 { font-size: 27px; }
+  .status-tile small { display: none; }
+
+  /* Filters and stages scroll sideways in one row instead of stacking up. */
+  .listing-tools .tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+  .listing-tools .tab { flex: none; }
+  .listing-tools .search { order: 1; min-width: 0; flex: 1 1 100%; }
+  .listing-tools .sortsel { order: 2; }
+  .pipeline { display: flex; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
+  .pipe { flex: none; }
+  .pipe strong { margin-left: 6px; }
+}
+
+@media (max-width: 640px) {
+  /* Listings become rows: small photo on the left, so several fit on one screen. */
+  .listings { grid-template-columns: 1fr; gap: 12px; }
+  .listing { display: grid; grid-template-columns: 128px minmax(0, 1fr); }
+  .listing .cover { height: 100%; min-height: 132px; aspect-ratio: auto; border-radius: var(--radius) 0 0 0; overflow: hidden; }
+  .listing .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .listing .status.floating { top: auto; bottom: 8px; left: 8px; right: 8px; text-align: center; white-space: normal; line-height: 1.25; font-size: 13px; padding: 4px 2px; }
+  .listing .imgcount { display: none; }
+  .lactions { grid-column: 1 / -1; }
+
+  /* Step row: only the current step shows its name. */
+  .steps { display: flex; gap: 8px; }
+  .steps li.on { flex: 1; }
+  .steps li:not(.on) .step-label { display: none; }
+  .steps li:not(.on) button { width: 48px; padding: 0; justify-content: center; }
+
+  .kpis { gap: 10px; }
+  .kpi { padding: 12px 16px; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .kpi strong { grid-row: 1 / 3; grid-column: 2; font-size: 24px; text-align: right; }
+
+  table.usage th, table.usage td { padding: 10px 4px; }
+  table.usage th { font-size: 14px; }
+  table.usage th:nth-child(2), table.usage td:nth-child(2) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Group } from "@/lib/sharing";
 import { LIMITS } from "@/lib/limits";
 import { Icon } from "../Icon";
+import { Loading } from "../Loading";
 import GroupForm from "./GroupForm";
 
 // The Facebook groups this agent posts listings in. Saved once, used on every listing's share screen.
@@ -53,7 +54,7 @@ export default function GroupsPage() {
       <section className="card">
         <h2>Хадгалсан бүлгүүд {groups && groups.length > 0 && <span className="muted small">({groups.length})</span>}</h2>
         {groups === null ? (
-          <p className="muted">Ачаалж байна…</p>
+          <Loading rows={2} bare />
         ) : groups.length === 0 ? (
           <p className="muted">Одоогоор бүлэг алга.</p>
         ) : (

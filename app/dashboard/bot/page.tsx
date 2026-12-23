@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BotConfig, LIMITS, MenuItem, Provider } from "@/lib/botConfig";
 import { Icon, type IconName } from "../Icon";
+import { Loading } from "../Loading";
 import { Activity } from "./Activity";
 import { AiSetup } from "./AiSetup";
 import { api, explainError, json } from "./api";
@@ -271,7 +272,7 @@ export default function BotPage() {
         </p>
       )}
 
-      {pages === null && <p className="muted">Ачаалж байна…</p>}
+      {pages === null && !msg && <Loading rows={3} bare />}
 
       {pages && pages.length === 0 && (
         <section className="card">

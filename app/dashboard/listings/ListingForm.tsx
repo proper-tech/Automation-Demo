@@ -332,9 +332,9 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
 
       <ol className="steps">
         {STEPS.map((label, i) => (
-          <li key={label}>
-            <button className={i === step ? "on" : i < step ? "done" : ""} onClick={() => setStep(i)}>
-              <span className="n">{i < step ? "✓" : i + 1}</span> {label}
+          <li key={label} className={i === step ? "on" : ""}>
+            <button className={i === step ? "on" : i < step ? "done" : ""} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} aria-label={`${i + 1}. ${label}`}>
+              <span className="n">{i < step ? "✓" : i + 1}</span> <span className="step-label">{label}</span>
             </button>
           </li>
         ))}

@@ -6,3 +6,4 @@ next-env.d.ts
 .env
 # Local development database (data/pglite) and files from the earlier file store
 /data
+useful-data.json

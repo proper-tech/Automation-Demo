@@ -7,6 +7,7 @@ import { STAGE_LABEL } from "@/lib/crmLabels";
 import { moneyShort, timeOf, dateTime } from "@/lib/format";
 import { STATUS_LABEL, formatPrice } from "@/lib/postText";
 import { Icon } from "./Icon";
+import { Loading } from "./Loading";
 import { CountUp } from "./motion";
 import RollCount from "../components/reactbits/CountUp";
 import SpotlightCard from "../components/reactbits/SpotlightCard";
@@ -51,6 +52,9 @@ function greeting() {
 export default function OverviewPage() {
   const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState("");
+  // The viewing just marked done, so a wrong tap can be taken back.
+  const [undo, setUndo] = useState<ViewingRow | null>(null);
+  const [saveErr, setSaveErr] = useState("");
 
   useEffect(() => {
     fetch(`/api/overview?tz=${new Date().getTimezoneOffset()}`, { cache: "no-store" })
@@ -62,17 +66,31 @@ export default function OverviewPage() {
       .catch((e) => setErr((e as Error).message));
   }, []);
 
-  async function markDone(id: string) {
-    await fetch(`/api/viewings/${id}`, {
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 6000);
+    return () => clearTimeout(t);
+  }, [undo]);
+
+  async function setStatus(v: ViewingRow, status: "done" | "scheduled") {
+    setSaveErr("");
+    const r = await fetch(`/api/viewings/${v.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "done" }),
+      body: JSON.stringify({ status }),
+    }).catch(() => null);
+    if (!r?.ok) return setSaveErr("Хадгалж чадсангүй. Интернэтээ шалгаад дахин дарна уу.");
+    setO((x) => {
+      if (!x) return x;
+      const others = x.today.viewings.filter((o) => o.id !== v.id);
+      const viewings = status === "done" ? others : [...others, v].sort((p, q) => p.at.localeCompare(q.at));
+      return { ...x, today: { ...x.today, viewings } };
     });
-    setO((x) => x && { ...x, today: { ...x.today, viewings: x.today.viewings.filter((v) => v.id !== id) } });
+    setUndo(status === "done" ? v : null);
   }
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
-  if (!o) return <div className="page"><p className="muted">Ачаалж байна…</p></div>;
+  if (!o) return <Loading rows={4} />;
 
   const firstName = o.agent.name.split(/\s+/)[0];
   const todayCount = o.today.viewings.length + o.today.followUps.length;
@@ -96,23 +114,29 @@ export default function OverviewPage() {
         </div>
       </header>
 
-      {/* The main job, front and centre: add a listing, press Publish, the system posts it. */}
-      <section className="card journey">
+      {/* New agents see the main job explained first. After that the day's work leads, and "Шинэ зар оруулах"
+          stays in the menu (side menu, or the bottom bar on phones). */}
+      {empty && <section className="card journey">
         <div className="journey-text">
           <h2>Зараа Facebook, Instagram-д гаргах</h2>
-          {/* Once an agent has a listing they know the steps; then only the button stays. */}
-          {empty && <ol className="journey-steps row">
+          <ol className="journey-steps row">
             <li><span className="n">1</span><div><strong>Зар оруулах</strong><span>Зураг, үнэ, дүүрэг. 3–4 минут.</span></div></li>
             <li><span className="n">2</span><div><strong>«Нийтлэх» дарах</strong><span>Сүүлийн алхам дээрх ганц товч.</span></div></li>
             <li><span className="n">3</span><div><strong>Систем өөрөө нийтэлнэ</strong><span>Facebook хуудас, Instagram-д. Ихэвчлэн 30 минутад.</span></div></li>
-          </ol>}
+          </ol>
         </div>
         <Link href="/dashboard/listings/new" className="btn primary journey-cta">
           <Icon name="plus" /> Шинэ зар оруулах
         </Link>
-      </section>
+      </section>}
 
-      <ShareTask s={o.sharing} />
+      {saveErr && <p className="note err-note">{saveErr}</p>}
+      {undo && (
+        <p className="toast" role="status">
+          Үзлэг болсон гэж тэмдэглэлээ.{" "}
+          <button className="link" onClick={() => setStatus(undo, "scheduled")}>Буцаах</button>
+        </p>
+      )}
 
       <div className="grid2">
         <section className="card">
@@ -136,7 +160,7 @@ export default function OverviewPage() {
                       </span>
                     )}
                   </div>
-                  <button className="btn-sm" onClick={() => markDone(v.id)}>
+                  <button className="btn-sm" onClick={() => setStatus(v, "done")}>
                     <Icon name="check" size={14} /> Болсон
                   </button>
                 </li>
@@ -180,7 +204,7 @@ export default function OverviewPage() {
           </div>
           {o.upcoming.length === 0 ? (
             <p className="empty-line">
-              Ойрын 7 хоногт товлосон үзлэг алга. <Link href="/dashboard/viewings?new=1">Үзлэг товлох</Link>
+              Ирэх 7 хоногт товлосон үзлэг алга. <Link href="/dashboard/viewings?new=1">Үзлэг товлох</Link>
             </p>
           ) : (
             <ul className="agenda">
@@ -203,6 +227,8 @@ export default function OverviewPage() {
           </div>
         </section>
       </div>
+
+      <ShareTask s={o.sharing} />
 
       {/* Where each listing is right now, in plain words. Each tile opens the matching list. */}
       {!empty && (

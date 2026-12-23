@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LIMITS } from "@/lib/limits";
 import { dateTime } from "@/lib/format";
 import { Icon } from "../Icon";
+import { Loading } from "../Loading";
 
 type AgentRow = { id: string; name: string; email: string; phone: string };
 type Data = { agents: AgentRow[]; invites: { email: string; expiresAt: string }[] };
@@ -46,7 +47,7 @@ export default function AgentsPage() {
     setBusy(false);
   }
 
-  if (!data) return <div className="page narrow">{err ? <p className="note err-note">{err}</p> : <p className="muted">Ачаалж байна…</p>}</div>;
+  if (!data) return err ? <div className="page narrow"><p className="note err-note">{err}</p></div> : <Loading rows={2} narrow />;
 
   return (
     <div className="page narrow">
