@@ -79,6 +79,12 @@ function LiveMap({ pins, start, onPick }: { pins: Pin[]; start: Point; onPick: (
         const el = document.createElement("div");
         el.className = `pricepin ${p.kind}`;
         el.textContent = p.label;
+        if (p.kind === "own") {
+          const word = document.createElement("span");
+          word.className = "pin-word";
+          word.textContent = "Таны зар · ";
+          el.prepend(word);
+        }
         el.title = p.title;
         markers.push(new lib.Marker({ element: el, anchor: "bottom" }).setLngLat([p.lng, p.lat]).addTo(map));
       }
@@ -86,7 +92,9 @@ function LiveMap({ pins, start, onPick }: { pins: Pin[]; start: Point; onPick: (
       else if (list.length > 1) {
         const b = new lib.LngLatBounds();
         for (const p of list) b.extend([p.lng, p.lat]);
-        map.fitBounds(b, { padding: { top: 70, bottom: 40, left: 100, right: 100 }, maxZoom: 16, animate: false });
+        // Room for the labels, which are shorter on a phone (see .pin-word in globals.css).
+        const side = map.getContainer().clientWidth < 500 ? 50 : 100;
+        map.fitBounds(b, { padding: { top: 70, bottom: 50, left: side, right: side }, maxZoom: 16, animate: false });
       }
     })();
     return () => { gone = true; markers.forEach((m) => m.remove()); };

@@ -1268,6 +1268,7 @@ input[type="date"] { width: 100%; min-height: 50px; font: inherit; color: var(--
   .compare-rows li { flex-wrap: wrap; }
   .compare-rows li > span { flex-basis: 60%; }
   .nearby-fields { grid-template-columns: 1fr; }
+  .pin-word { display: none; }
   .health-nums { gap: 6px; }
   .health-nums > div { padding: 10px; }
   .health-nums dt { font-size: 14px; }

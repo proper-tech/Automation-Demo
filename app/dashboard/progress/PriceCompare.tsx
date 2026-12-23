@@ -86,7 +86,7 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
 
   const pins: Pin[] = nearby.items.flatMap((i) =>
     i.location ? [{ ...i.location, id: i.id, kind: i.counts ? "near" as const : "old" as const, label: money(i.price), title: `${i.place} · ${i.areaSqm} м² · ${money(i.perSqm)}/м²` }] : []);
-  if (c.location) pins.push({ ...c.location, id: "own", kind: "own", label: c.price ? `Таны зар · ${money(c.price)}` : "Таны зар", title: "Таны зар" });
+  if (c.location) pins.push({ ...c.location, id: "own", kind: "own", label: c.price ? money(c.price) : "үнэ бичээгүй", title: "Таны зар" });
   const placingItem = nearby.items.find((i) => i.id === placing);
 
   return (
