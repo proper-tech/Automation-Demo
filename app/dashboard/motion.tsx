@@ -72,7 +72,7 @@ export function StatusBar({ segments }: { segments: Segment[] }) {
 export function MenuMorph({ open }: { open: boolean }) {
   const t = { type: "spring", stiffness: 420, damping: 30 } as const;
   return (
-    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="icon">
+    <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="icon">
       <motion.line initial={false} animate={open ? { x1: 5, y1: 5, x2: 19, y2: 19 } : { x1: 3, y1: 6, x2: 21, y2: 6 }} transition={t} />
       <motion.line initial={false} x1={3} y1={12} x2={21} y2={12} animate={{ opacity: open ? 0 : 1 }} transition={{ duration: 0.15 }} />
       <motion.line initial={false} animate={open ? { x1: 5, y1: 19, x2: 19, y2: 5 } : { x1: 3, y1: 18, x2: 21, y2: 18 }} transition={t} />

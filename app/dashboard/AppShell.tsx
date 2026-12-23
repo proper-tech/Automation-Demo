@@ -26,7 +26,17 @@ const NAV_BOTTOM: typeof NAV = [
   { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" },
 ];
 
-export default function AppShell({ agent, children }: { agent: PublicAgent; children: React.ReactNode }) {
+// Phones: the screens used every day, always visible at the bottom. Everything else is behind "Цэс".
+const TABS: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
+  { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
+  { href: "/dashboard/listings", label: "Зарууд", icon: "building" },
+  { href: "/dashboard/listings/new", label: "Шинэ зар", icon: "plus" },
+  { href: "/dashboard/viewings", label: "Үзлэг", icon: "calendar" },
+];
+
+const ADMIN_NAV: (typeof NAV)[number] = { href: "/dashboard/agents", label: "Агентууд", icon: "key" };
+
+export default function AppShell({ agent, admin, children }: { agent: PublicAgent; admin: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -74,9 +84,6 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
       <MotionConfig reducedMotion="user">
       <div className="shell">
         <header className="mobilebar">
-          <button className="iconbtn" onClick={() => setOpen((v) => !v)} aria-label={open ? "Цэс хаах" : "Цэс"} aria-expanded={open}>
-            <MenuMorph open={open} />
-          </button>
           <span className="brand-sm"><Logo /></span>
         </header>
         <aside className={open ? "sidebar open" : "sidebar"}>
@@ -89,22 +96,35 @@ export default function AppShell({ agent, children }: { agent: PublicAgent; chil
           <nav className="side-nav">{NAV.map(link)}</nav>
           <div className="side-foot">
             <span className="side-group">Бусад</span>
-            <nav className="side-nav">{NAV_BOTTOM.map(link)}</nav>
+            <nav className="side-nav">{(admin ? [ADMIN_NAV, ...NAV_BOTTOM] : NAV_BOTTOM).map(link)}</nav>
             <div className="me">
               <span className="avatar-sm">{initials}</span>
               <div className="me-info">
                 <strong>{agent.name}</strong>
                 <span>{agent.email}</span>
               </div>
-              <button className="xbtn" onClick={logout} aria-label="Гарах">
-                <Icon name="logout" />
-                <span className="xbtn-label">Гарах</span>
-              </button>
             </div>
+            <button className="side-link" onClick={logout}><Icon name="logout" /> Гарах</button>
           </div>
         </aside>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
         <div className="main">{children}</div>
+        <nav className="tabbar" aria-label="Үндсэн цэс">
+          {TABS.map((t) => {
+            const isNew = path === "/dashboard/listings/new";
+            const on = !open && (t.href === "/dashboard/listings" && isNew ? false : active(t));
+            return (
+              <Link key={t.href} href={t.href} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => setOpen(false)}>
+                <Icon name={t.icon} size={24} />
+                {t.label}
+              </Link>
+            );
+          })}
+          <button className={open ? "on" : ""} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            <MenuMorph open={open} />
+            {open ? "Хаах" : "Цэс"}
+          </button>
+        </nav>
       </div>
       </MotionConfig>
     </AgentContext.Provider>

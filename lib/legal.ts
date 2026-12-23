@@ -8,3 +8,13 @@ export function legalInfo() {
     email: process.env.CONTACT_EMAIL?.trim() || "",
   };
 }
+
+// How to reach us, shown on /signup and /forgot. Empty values are left out of the page.
+export function contactInfo() {
+  const facebook = process.env.CONTACT_FACEBOOK?.trim() || "";
+  return {
+    phone: process.env.CONTACT_PHONE?.trim() || "",
+    facebook: facebook.startsWith("https://") ? facebook : "",
+    email: legalInfo().email,
+  };
+}

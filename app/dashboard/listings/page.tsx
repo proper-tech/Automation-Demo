@@ -297,7 +297,7 @@ export default function ListingsPage() {
                   </button>
                 )}
                 <details className="more-menu">
-                  <summary aria-label="Бусад">⋯</summary>
+                  <summary>Бусад</summary>
                   <div className="menu">
                     <Link href={`/dashboard/listings/${l.id}`}><Icon name="edit" size={14} /> Засах</Link>
                     <a href={`/p/${l.id}`} target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Нийтийн хуудсыг нээх</a>

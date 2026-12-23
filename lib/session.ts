@@ -26,9 +26,9 @@ type Session = { tokenHash: string; agentId: string; expiresAt: string };
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 export const publicAgent = ({ passwordHash: _pw, ...a }: Agent): PublicAgent => a;
-const normEmail = (e: unknown) => str(e, 120).toLowerCase();
+export const normEmail = (e: unknown) => str(e, 120).toLowerCase();
 
-async function hashPassword(pw: string) {
+export async function hashPassword(pw: string) {
   const salt = crypto.randomBytes(16).toString("hex");
   return `scrypt:${salt}:${(await scrypt(pw, salt, 64)).toString("hex")}`;
 }
@@ -43,14 +43,26 @@ async function checkPassword(pw: string, stored: string) {
 
 export class AuthError extends Error {}
 
+// The people who run Агент Про (ADMIN_EMAILS). Only they can invite agents and make password-reset links.
+export function isAdmin(agent: { email: string }) {
+  const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return admins.includes(agent.email);
+}
+
+export function checkNewPassword(password: string) {
+  if (password.length < LIMITS.passwordMin) throw new AuthError(`Нууц үг дор хаяж ${LIMITS.passwordMin} тэмдэгт байна`);
+  if (password.length > LIMITS.passwordMax) throw new AuthError(`Нууц үг ${LIMITS.passwordMax} тэмдэгтээс урт байж болохгүй`);
+}
+
+export const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= LIMITS.email;
+
 export async function signUp(input: Record<string, unknown>) {
   const email = normEmail(input.email);
   const password = typeof input.password === "string" ? input.password : "";
   const name = str(input.name, LIMITS.agentName);
   if (!name) throw new AuthError("Нэрээ оруулна уу");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AuthError("Имэйл хаягаа зөв оруулна уу");
-  if (password.length < LIMITS.passwordMin) throw new AuthError(`Нууц үг дор хаяж ${LIMITS.passwordMin} тэмдэгт байна`);
-  if (password.length > LIMITS.passwordMax) throw new AuthError(`Нууц үг ${LIMITS.passwordMax} тэмдэгтээс урт байж болохгүй`);
+  checkNewPassword(password);
   if (email.length > LIMITS.email) throw new AuthError(`Имэйл ${LIMITS.email} тэмдэгтээс урт байж болохгүй`);
   const passwordHash = await hashPassword(password);
   return update<Agent, Agent>("agents.json", (rows) => {
