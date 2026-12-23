@@ -11,7 +11,10 @@ export const CHATBOT_CREDITS = 1;
 
 const GEMINI_URL = (process.env.GEMINI_API_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
 const ANTHROPIC_URL = (process.env.ANTHROPIC_API_URL || "https://api.anthropic.com").replace(/\/$/, "");
-const GEMINI_MODEL = process.env.BOT_GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+const GEMINI_DEFAULT = "gemini-3.5-flash-lite";
+const GEMINI_MODEL = process.env.BOT_GEMINI_MODEL?.trim() || GEMINI_DEFAULT;
+// Give up on a stuck AI call well before the webhook's own 60 second limit.
+const AI_TIMEOUT_MS = 20_000;
 const ANTHROPIC_MODEL = process.env.BOT_ANTHROPIC_MODEL?.trim() || "claude-haiku-5-5";
 
 // Rough USD per million tokens [input, output]; only used for the cost shown in the usage ledger.
@@ -56,32 +59,39 @@ function cost(model: string, input: number, output: number) {
   return Number(((input * inPrice + output * outPrice) / 1_000_000).toFixed(5));
 }
 
-async function gemini(system: string, turns: ChatTurn[]): Promise<AiReply> {
-  const res = await fetch(`${GEMINI_URL}/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+async function gemini(system: string, turns: ChatTurn[], model = GEMINI_MODEL): Promise<AiReply> {
+  const res = await fetch(`${GEMINI_URL}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY!.trim() },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: system }] },
       contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })),
-      generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
+      generationConfig: { maxOutputTokens: 2048 },
     }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Gemini: ${data?.error?.message || res.status}`);
+  // Google closes older models to new API keys (404): use the current default instead of going silent.
+  if (res.status === 404 && model !== GEMINI_DEFAULT) {
+    console.warn(`[bot] Gemini model ${model} is not available, using ${GEMINI_DEFAULT}`);
+    return gemini(system, turns, GEMINI_DEFAULT);
+  }
+  if (!res.ok) throw new Error(`Gemini (${model}): ${data?.error?.message || res.status}`);
   const parts = data?.candidates?.[0]?.content?.parts ?? [];
   const inputTokens = Number(data?.usageMetadata?.promptTokenCount ?? 0);
   const outputTokens = Number(data?.usageMetadata?.candidatesTokenCount ?? 0);
   return {
     text: parts.map((p: { text?: string }) => p.text ?? "").join("").trim(),
-    model: GEMINI_MODEL,
+    model,
     inputTokens,
     outputTokens,
-    costUsd: cost(GEMINI_MODEL, inputTokens, outputTokens),
+    costUsd: cost(model, inputTokens, outputTokens),
   };
 }
 
 async function anthropic(system: string, turns: ChatTurn[]): Promise<AiReply> {
   const res = await fetch(`${ANTHROPIC_URL}/v1/messages`, {
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     method: "POST",
     headers: {
       "Content-Type": "application/json",

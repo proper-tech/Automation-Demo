@@ -212,7 +212,14 @@ async function handleMessage(page: PageWithToken, m: Messaging) {
   }).catch(() => {});
 
   const history = await recentMessages(page.id, sender);
-  const ai = await generateReply(provider, systemPrompt(page), history, text.slice(0, 2000));
+  let ai: Awaited<ReturnType<typeof generateReply>>;
+  try {
+    ai = await generateReply(provider, systemPrompt(page), history, text.slice(0, 2000));
+  } catch (e) {
+    // Never leave the person without an answer; the reason is shown on the "Чатбот" page.
+    await sendText(page, recipient, c.aiFallback, true);
+    throw e;
+  }
   await recordUsage({
     agentId: payer,
     feature: "chatbot",

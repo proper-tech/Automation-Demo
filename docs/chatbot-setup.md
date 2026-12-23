@@ -41,7 +41,7 @@
 | `FB_VERIFY_TOKEN` | Тийм | Өөрөө зохионо: `openssl rand -hex 16` |
 | `APP_SECRET` | Зөвлөмж | `openssl rand -hex 32`. Page токенуудыг шифрлэх түлхүүр. Хоосон бол `FB_APP_SECRET` ашиглана |
 | `GEMINI_API_KEY` эсвэл `ANTHROPIC_API_KEY` | AI-д | Аль нэг нь байхад хангалттай. `ANTHROPIC_API_KEY` аль хэдийн байгаа бол нэмэх зүйлгүй |
-| `BOT_GEMINI_MODEL`, `BOT_ANTHROPIC_MODEL` | Үгүй | Анхдагч: `gemini-2.5-flash`, `claude-haiku-5-5` |
+| `BOT_GEMINI_MODEL`, `BOT_ANTHROPIC_MODEL` | Үгүй | Анхдагч: `gemini-3.5-flash-lite`, `claude-haiku-5-5` |
 | `BOT_AI_PROVIDER` | Үгүй | Хуудас «Автомат» сонгосон үед: `gemini` эсвэл `anthropic` |
 | `APP_URL` | Байршуулахад | Сайтын нийтийн хаяг |
 
