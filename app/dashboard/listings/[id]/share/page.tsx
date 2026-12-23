@@ -19,7 +19,7 @@ export default async function ShareListing({ params }: { params: Promise<{ id: s
   const text = buildPostText({ ...listing, agentName: agent.name || listing.agentName, agentPhone: agent.phone || listing.agentPhone });
   return (
     <ShareScreen
-      listing={{ id: listing.id, title: listing.title, images: listing.images, active: shareable(listing), status: listing.status }}
+      listing={{ id: listing.id, title: listing.title, images: listing.images, active: shareable(listing), status: listing.status, pagePostUrl: listing.pagePostUrl ?? "" }}
       text={text}
     />
   );

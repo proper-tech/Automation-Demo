@@ -11,6 +11,7 @@ import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import CountUp from "../components/reactbits/CountUp";
 import { MenuMorph } from "./motion";
+import { ReminderWatcher } from "./ShareReminder";
 
 // Daily work only. Posting is automatic, so the manual poster and the setup pages sit under "Бусад".
 const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
@@ -153,7 +154,7 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
           </div>
         </aside>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
-        <div className="main">{children}</div>
+        <div className="main"><ReminderWatcher />{children}</div>
         <nav className="tabbar" aria-label="Үндсэн цэс">
           {TABS.map((t) => {
             const isNew = path === "/dashboard/listings/new";

@@ -1,5 +1,5 @@
 import { getListing } from "@/lib/listings";
-import { deleteShare, listGroups, listShares, recordShare, shareable, ShareError } from "@/lib/sharing";
+import { addShareLink, deleteShare, listGroups, listShares, recordShare, shareable, ShareError } from "@/lib/sharing";
 import { requireAgent } from "@/lib/session";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -20,7 +20,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   return Response.json({ groups, shares });
 }
 
-// POST { groupId, postUrl } → record that the agent shared this listing in a group
+// POST { groupId, postUrl? } → record that the agent shared this listing in a group
 export async function POST(req: Request, { params }: Ctx) {
   const agent = await requireAgent();
   if (agent instanceof Response) return agent;
@@ -31,6 +31,21 @@ export async function POST(req: Request, { params }: Ctx) {
   }
   try {
     return Response.json({ share: await recordShare(agent.id, listing.id, await req.json()) }, { status: 201 });
+  } catch (e) {
+    if (e instanceof ShareError) return Response.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
+}
+
+// PATCH ?share=<id> { postUrl } → add the proof link to a share confirmed with one tap
+export async function PATCH(req: Request, { params }: Ctx) {
+  const agent = await requireAgent();
+  if (agent instanceof Response) return agent;
+  const listing = await ownListing(agent.id, (await params).id);
+  if (!listing) return notFound();
+  try {
+    const share = await addShareLink(agent.id, new URL(req.url).searchParams.get("share") ?? "", (await req.json()).postUrl);
+    return share ? Response.json({ share }) : Response.json({ error: "Олдсонгүй" }, { status: 404 });
   } catch (e) {
     if (e instanceof ShareError) return Response.json({ error: e.message }, { status: 400 });
     throw e;

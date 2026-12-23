@@ -5,6 +5,7 @@ import { LIMITS } from "./limits";
 import { deleteOpens } from "./linkOpens";
 import { readJson, update } from "./store";
 import { deleteUploads, MAX_IMAGES } from "./uploads";
+import { normalizePagePost } from "./sharing";
 
 export const DEAL_TYPES = ["sale", "rent"] as const;
 export const PROPERTY_TYPES = ["apartment", "house", "land", "office", "commercial"] as const;
@@ -36,6 +37,9 @@ export type Listing = {
   agentPhone: string;
   status: Status;
   postedAt: string | null;
+  // Link to this listing's post on the office Facebook Page. Agents share it into their groups.
+  // Set by the posting automation ("pagePostUrl" or "pagePostId"), or pasted once by the agent. Older rows lack it.
+  pagePostUrl?: string;
   // Filled in when the deal closes.
   soldPrice: number | null;
   commissionPct: number | null;
@@ -86,6 +90,8 @@ export function sanitize(input: Record<string, unknown>): ListingInput {
   if (has("agentName")) out.agentName = str(input.agentName, LIMITS.agentName);
   if (has("agentPhone")) out.agentPhone = str(input.agentPhone, LIMITS.phone);
   if (has("status")) out.status = pick(input.status, STATUSES, "draft");
+  if (has("pagePostUrl")) out.pagePostUrl = normalizePagePost(input.pagePostUrl) ?? "";
+  if (has("pagePostId")) out.pagePostUrl = normalizePagePost(input.pagePostId) ?? out.pagePostUrl ?? "";
   if (has("soldPrice")) out.soldPrice = num(input.soldPrice);
   if (has("commissionPct")) {
     const c = num(input.commissionPct);

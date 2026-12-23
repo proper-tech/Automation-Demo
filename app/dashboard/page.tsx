@@ -6,6 +6,7 @@ import type { Listing } from "@/lib/listings";
 import { STAGE_LABEL } from "@/lib/crmLabels";
 import { moneyShort, timeOf, dateTime } from "@/lib/format";
 import { STATUS_LABEL, formatPrice } from "@/lib/postText";
+import { ReminderSetting } from "./ShareReminder";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
 import { CountUp } from "./motion";
@@ -375,8 +376,13 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
             {s.doneToday} / {s.goal} хийсэн{done && s.next.length > 0 ? ". Илүү хуваалцвал илүү олон хүн харна." : ""}
           </p>
         </div>
-        <div className="share-meter" role="progressbar" aria-valuemin={0} aria-valuemax={s.goal} aria-valuenow={s.doneToday}>
-          <span style={{ width: `${pct}%` }} />
+        <div className="share-task-side">
+          <div className="share-meter" role="progressbar" aria-valuemin={0} aria-valuemax={s.goal} aria-valuenow={s.doneToday}>
+            <span style={{ width: `${pct}%` }} />
+          </div>
+          {s.next.length > 0 && (
+            <Link href="/dashboard/share" className="btn primary sm"><Icon name="share" size={14} /> Одоо хуваалцах</Link>
+          )}
         </div>
       </div>
       {s.next.length > 0 ? (
@@ -408,6 +414,7 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
           )}
         </p>
       )}
+      {s.groups > 0 && <ReminderSetting />}
     </section>
   );
 }

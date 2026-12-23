@@ -16,7 +16,7 @@ export type Share = {
   listingId: string;
   groupId: string;
   groupName: string; // kept so old shares still read well after a group is removed
-  postUrl: string;
+  postUrl: string; // the agent's post in the group; "" when they confirmed with one tap and added no link
   sharedAt: string;
 };
 
@@ -59,6 +59,14 @@ export function normalizePostUrl(v: unknown, groupUrl?: string): string | null {
   if (!path || path === "/") return null;
   if (groupUrl && `https://www.facebook.com${path}`.toLowerCase() === groupUrl.toLowerCase() && !u.search) return null;
   return u.toString();
+}
+
+// The listing's post on the Facebook Page: a full link, or the Graph API post id ("<page id>_<post id>").
+export function normalizePagePost(v: unknown): string | null {
+  const raw = str(v, LIMITS.link);
+  if (/^\d+(?:_\d+)?$/.test(raw)) return `https://www.facebook.com/${raw}`;
+  const u = normalizePostUrl(raw);
+  return u && !/^\/groups\//i.test(new URL(u).pathname) ? u : null;
 }
 
 // ---- Groups --------------------------------------------------------------------
@@ -117,12 +125,19 @@ export async function listShares(agentId: string, listingId?: string) {
 export async function recordShare(agentId: string, listingId: string, input: Record<string, unknown>) {
   const group = (await listGroups(agentId)).find((g) => g.id === input.groupId);
   if (!group) throw new ShareError("Групп олдсонгүй");
-  const postUrl = normalizePostUrl(input.postUrl, group.url);
-  if (!postUrl) throw new ShareError("Группт гарсан постынхоо холбоосыг буулгана уу (facebook.com/...)");
+  // The link is optional proof. Without one, a second tap for the same group on the same day is ignored.
+  const given = str(input.postUrl, LIMITS.link);
+  const postUrl = given ? normalizePostUrl(given, group.url) : "";
+  if (postUrl === null) throw new ShareError("Группт гарсан постынхоо холбоосыг буулгана уу (facebook.com/...)");
+  const today = new Date().toISOString().slice(0, 10);
   return update<Share, Share>(SHARES, (rows) => {
-    if (rows.some((s) => s.agentId === agentId && s.postUrl === postUrl)) {
+    if (postUrl && rows.some((s) => s.agentId === agentId && s.postUrl === postUrl)) {
       throw new ShareError("Энэ холбоос аль хэдийн бүртгэгдсэн байна");
     }
+    const same = rows.find(
+      (s) => s.agentId === agentId && s.listingId === listingId && s.groupId === group.id && !s.postUrl && !postUrl && s.sharedAt.startsWith(today),
+    );
+    if (same) return same;
     const s: Share = {
       id: crypto.randomUUID(),
       agentId,
@@ -134,6 +149,24 @@ export async function recordShare(agentId: string, listingId: string, input: Rec
     };
     rows.push(s);
     return s;
+  });
+}
+
+// Add the proof link to a share that was confirmed with one tap.
+export async function addShareLink(agentId: string, id: string, link: unknown) {
+  const rows = await readJson<Share[]>(SHARES, []);
+  const share = rows.find((s) => s.id === id && s.agentId === agentId);
+  if (!share) return null;
+  const group = (await listGroups(agentId)).find((g) => g.id === share.groupId);
+  const postUrl = normalizePostUrl(link, group?.url);
+  if (!postUrl) throw new ShareError("Группт гарсан постынхоо холбоосыг буулгана уу (facebook.com/...)");
+  return update<Share, Share | null>(SHARES, (all) => {
+    if (all.some((s) => s.agentId === agentId && s.postUrl === postUrl && s.id !== id)) {
+      throw new ShareError("Энэ холбоос аль хэдийн бүртгэгдсэн байна");
+    }
+    const s = all.find((x) => x.id === id && x.agentId === agentId);
+    if (s) s.postUrl = postUrl;
+    return s ?? null;
   });
 }
 
