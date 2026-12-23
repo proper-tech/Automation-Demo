@@ -39,6 +39,10 @@ export const LIMITS = {
   groupName: 80,
   groupsPerAgent: 50,
 
+  // Nearby listings an agent compares with
+  comparablePlace: 80,
+  comparablesPerListing: 20,
+
   // To-do list and monthly goal
   task: 200,
   openTasks: 200,

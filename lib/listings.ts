@@ -1,6 +1,7 @@
 // Listing store for the agent dashboard.
 // Listings are the "listings.json" collection in the database (lib/store.ts); photos are in lib/uploads.ts.
 import crypto from "crypto";
+import { deleteComparablesOf } from "./comparables";
 import { LIMITS } from "./limits";
 import { deleteOpens } from "./linkOpens";
 import { readJson, update } from "./store";
@@ -184,6 +185,7 @@ export async function deleteListing(id: string) {
   if (!images) return false;
   await deleteUploads(images);
   await deleteOpens([id]);
+  await deleteComparablesOf(id);
   return true;
 }
 
