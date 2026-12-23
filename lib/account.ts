@@ -40,7 +40,7 @@ export async function deleteAccount(agentId: string, password: unknown) {
   for (const name of ["clients.json", "viewings.json", "groups.json"]) {
     await removeWhere<{ ownerId: string }>(name, (r) => r.ownerId === agentId);
   }
-  for (const name of ["shares.json", "usage.json", "sessions.json"]) {
+  for (const name of ["shares.json", "usage.json", "sessions.json", "access-links.json"]) {
     await removeWhere<{ agentId: string }>(name, (r) => r.agentId === agentId);
   }
   await deleteAllKeys(agentId);

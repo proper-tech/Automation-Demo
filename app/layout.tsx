@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Geologica, Literata } from "next/font/google";
 import "./globals.css";
 
@@ -11,9 +12,11 @@ export const metadata: Metadata = {
   description: "Үл хөдлөх хөрөнгийн агентын ажлын орчин: зар, үйлчлүүлэгч, үзлэг, Facebook пост",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Light unless this person picked dark (ThemeToggle).
+  const theme = (await cookies()).get("theme")?.value === "dark" ? "dark" : "light";
   return (
-    <html lang="mn" className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
+    <html lang="mn" data-theme={theme} className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

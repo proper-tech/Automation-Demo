@@ -1,12 +1,14 @@
+import { hasAgents, signUpWithInvite } from "@/lib/accessLinks";
 import { claimUnowned } from "@/lib/listings";
 import { AuthError, publicAgent, signUp, startSession } from "@/lib/session";
-import { readJson } from "@/lib/store";
 
-// POST { name, email, password, phone?, agency? } → creates the account and logs in.
+// POST { token, name, password, phone?, agency? } → creates the invited agent's account and logs in.
+// Only the very first account on an empty database needs no invite; it sends its own email.
 export async function POST(req: Request) {
   try {
-    const isFirst = (await readJson<unknown[]>("agents.json", [])).length === 0;
-    const agent = await signUp(await req.json());
+    const input = await req.json();
+    const isFirst = !(await hasAgents());
+    const agent = isFirst ? await signUp(input) : await signUpWithInvite(input);
     if (isFirst) await claimUnowned(agent.id);
     await startSession(agent.id);
     return Response.json({ agent: publicAgent(agent) }, { status: 201 });

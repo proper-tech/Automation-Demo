@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalContact } from "../components/LegalContact";
 import { legalInfo, POLICY_UPDATED } from "@/lib/legal";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 // Public: Meta's reviewers and crawler open this without logging in.
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export default function PrivacyPage() {
   const { name, email } = legalInfo();
   return (
     <main className="public">
+      <div className="pub-top"><ThemeToggle /></div>
       <article className="pub-card legal">
         <nav className="legal-nav" aria-label="Language">
           <a href="#mn">Монгол</a>

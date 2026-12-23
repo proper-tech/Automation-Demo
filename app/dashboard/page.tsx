@@ -11,14 +11,14 @@ import { CountUp } from "./motion";
 import RollCount from "../components/reactbits/CountUp";
 import SpotlightCard from "../components/reactbits/SpotlightCard";
 
-// Brass light that follows the mouse over a KPI tile (React Bits SpotlightCard).
-function Spot({ children, dark }: { children: React.ReactNode; dark?: boolean }) {
+// Yellow light that follows the mouse over a KPI tile (React Bits SpotlightCard).
+function Spot({ children }: { children: React.ReactNode }) {
   return (
     <SpotlightCard
       className="kpi-spot"
-      theme={dark ? "dark" : "light"}
-      spotlightColor="#b48a45"
-      intensity={dark ? 0.22 : 0.5}
+      theme="light"
+      spotlightColor="#ffc93c"
+      intensity={0.5}
       spotlightSize={220}
       borderGlow={0.8}
       style={{ "--spotlight-card-surface": "transparent", "--spotlight-card-shadow": "none" } as React.CSSProperties}
@@ -96,50 +96,23 @@ export default function OverviewPage() {
         </div>
       </header>
 
-      <ShareTask s={o.sharing} />
-
       {/* The main job, front and centre: add a listing, press Publish, the system posts it. */}
       <section className="card journey">
         <div className="journey-text">
           <h2>Зараа Facebook, Instagram-д гаргах</h2>
-          <ol className="journey-steps row">
+          {/* Once an agent has a listing they know the steps; then only the button stays. */}
+          {empty && <ol className="journey-steps row">
             <li><span className="n">1</span><div><strong>Зар оруулах</strong><span>Зураг, үнэ, дүүрэг. 3–4 минут.</span></div></li>
             <li><span className="n">2</span><div><strong>«Нийтлэх» дарах</strong><span>Сүүлийн алхам дээрх ганц товч.</span></div></li>
             <li><span className="n">3</span><div><strong>Систем өөрөө нийтэлнэ</strong><span>Facebook хуудас, Instagram-д. Ихэвчлэн 30 минутад.</span></div></li>
-          </ol>
+          </ol>}
         </div>
         <Link href="/dashboard/listings/new" className="btn primary journey-cta">
           <Icon name="plus" /> Шинэ зар оруулах
         </Link>
       </section>
 
-      {/* Where each listing is right now, in plain words. Each tile opens the matching list. */}
-      {!empty && (
-        <section className="status-tiles">
-          <Link href="/dashboard/listings?status=draft" className="status-tile s-draft">
-            <strong>{o.counts.draft}</strong>
-            <span>Ноорог</span>
-            <small>{o.counts.draft ? "Дуусгаад «Нийтлэх» дарна уу" : "Дутуу зар алга"}</small>
-          </Link>
-          <Link href="/dashboard/listings?status=ready" className="status-tile s-ready">
-            <strong>{o.counts.ready}</strong>
-            <span>Удахгүй нийтлэгдэнэ</span>
-            <small>Систем өөрөө нийтэлнэ</small>
-          </Link>
-          <Link href="/dashboard/listings?status=posted" className="status-tile s-posted">
-            <strong>{o.counts.posted}</strong>
-            <span>Facebook-т гарсан</span>
-            <small>Одоо харагдаж байгаа</small>
-          </Link>
-          <Link href="/dashboard/listings?status=sold" className="status-tile s-sold">
-            <strong>{o.counts.sold}</strong>
-            <span>Зарагдсан</span>
-            <small>Пост нь автоматаар устна</small>
-          </Link>
-        </section>
-      )}
-
-
+      <ShareTask s={o.sharing} />
 
       <div className="grid2">
         <section className="card">
@@ -231,14 +204,33 @@ export default function OverviewPage() {
         </section>
       </div>
 
-      <section className="kpis">
-        <Spot>
-          <Link href="/dashboard/listings" className="kpi">
-            <span className="kpi-label">Идэвхтэй зар</span>
-            <strong><RollCount to={o.counts.activeListings} mode="roll" duration={1.2} /></strong>
-            <span className="kpi-sub">{o.counts.draft} ноорог · {o.counts.posted} нийтэлсэн</span>
+      {/* Where each listing is right now, in plain words. Each tile opens the matching list. */}
+      {!empty && (
+        <section className="status-tiles">
+          <Link href="/dashboard/listings?status=draft" className="status-tile s-draft">
+            <strong>{o.counts.draft}</strong>
+            <span>Ноорог</span>
+            <small>{o.counts.draft ? "Дуусгаад «Нийтлэх» дарна уу" : "Дутуу зар алга"}</small>
           </Link>
-        </Spot>
+          <Link href="/dashboard/listings?status=ready" className="status-tile s-ready">
+            <strong>{o.counts.ready}</strong>
+            <span>Удахгүй нийтлэгдэнэ</span>
+            <small>Систем өөрөө нийтэлнэ</small>
+          </Link>
+          <Link href="/dashboard/listings?status=posted" className="status-tile s-posted">
+            <strong>{o.counts.posted}</strong>
+            <span>Facebook-т гарсан</span>
+            <small>Одоо харагдаж байгаа</small>
+          </Link>
+          <Link href="/dashboard/listings?status=sold" className="status-tile s-sold">
+            <strong>{o.counts.sold}</strong>
+            <span>Зарагдсан</span>
+            <small>Пост нь автоматаар устна</small>
+          </Link>
+        </section>
+      )}
+
+      <section className="kpis">
         <Spot>
           <Link href="/dashboard/clients" className="kpi">
             <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
@@ -253,7 +245,7 @@ export default function OverviewPage() {
             <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
           </Link>
         </Spot>
-        <Spot dark>
+        <Spot>
           <div className="kpi accent">
             <span className="kpi-label">Энэ сарын шимтгэл</span>
             {/* Money keeps the local counter: React Bits CountUp can't print "1,2 сая ₮". */}

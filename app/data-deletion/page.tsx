@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalContact } from "../components/LegalContact";
 import { legalInfo } from "@/lib/legal";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 // Public: this address goes into Meta → App settings → Basic → User data deletion → Data deletion instructions URL.
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export default function DataDeletionPage() {
   const { name, email } = legalInfo();
   return (
     <main className="public">
+      <div className="pub-top"><ThemeToggle /></div>
       <article className="pub-card legal">
         <nav className="legal-nav" aria-label="Language">
           <a href="#mn">Монгол</a>
