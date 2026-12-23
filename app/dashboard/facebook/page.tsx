@@ -731,7 +731,7 @@ export default function Home() {
 
 
       <footer className="muted small">
-        Токенууд серверт хадгалагдахгүй, зөвхөн Facebook руу дамжуулагдана.
+        Хуудасны токенууд серверт шифрлэгдэж хадгалагдана. <a href="/privacy">Нууцлалын бодлого</a>
       </footer>
     </main>
   );

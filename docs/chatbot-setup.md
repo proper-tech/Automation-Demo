@@ -178,3 +178,11 @@ lib/
 - [Meta Webhooks for Pages](https://developers.facebook.com/docs/pages/webhooks)
 - [Google AI Studio](https://aistudio.google.com/) (Gemini түлхүүр)
 - [Claude Console](https://console.anthropic.com/) (Anthropic түлхүүр)
+
+## 11. AI түлхүүр, файл, нууцлал
+
+- **AI сонголт:** агент «AI хариулт» хэсэгт Агент Про AI (сервер дээрх түлхүүр, 1 хариулт = 1 кредит) эсвэл өөрийн Gemini, ChatGPT, Claude түлхүүрийг сонгоно. Өөрийн түлхүүртэй үед кредит хасагдахгүй. Түлхүүр `ai_keys` хүснэгтэд шифрлэгдэнэ. Загварын жагсаалтыг тухайн AI-аас шууд авна.
+- **Файл:** PDF, .docx, .xlsx, CSV, текст (4MB хүртэл), Google Docs/Sheets/Slides холбоос. Нийт 40,000 тэмдэгт. Зөвхөн текст нь `bot_sources` хүснэгтэд хадгалагдана. Google файл «Anyone with the link» байх ёстой, 15 минут тутам шинэчлэгдэнэ.
+- **Туршиж үзэх:** хадгалаагүй тохиргоогоор ч AI-аас асууж болно. Facebook руу юу ч илгээхгүй.
+- **Нийтийн хуудсууд:** `/privacy` (нууцлалын бодлого), `/data-deletion` (мэдээлэл устгуулах). `LEGAL_NAME`, `CONTACT_EMAIL` хувьсагчийг тохируулна.
+- **Бүртгэл устгах:** Тохиргоо → Бүртгэлээ устгах. Агентын бүх өгөгдлийг устгана.

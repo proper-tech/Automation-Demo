@@ -10,12 +10,15 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
     "@electric-sql/pglite": "^0.6.3",
+    "mammoth": "^1.13.1",
     "motion": "^12.43.0",
     "next": "^16.5.3",
     "postgres": "^4.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sharp": "^0.35.6"
+    "read-excel-file": "^9.3.32",
+    "sharp": "^0.35.6",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@types/node": "^22",

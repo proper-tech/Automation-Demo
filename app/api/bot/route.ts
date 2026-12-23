@@ -1,13 +1,23 @@
-import { activatePage, deactivatePage, syncMessengerProfile } from "@/lib/bot";
-import { availableProviders, CHATBOT_CREDITS } from "@/lib/botAi";
-import { configProblems, sanitizeConfig } from "@/lib/botConfig";
-import { getPageForAgent, saveConfig, setActive } from "@/lib/fbPages";
+import { listKeys } from "@/lib/aiKeys";
+import { activatePage, deactivatePage, syncMessengerProfile, withKeyOwner } from "@/lib/bot";
+import { availableProviders, CHATBOT_CREDITS, resolveAi } from "@/lib/botAi";
+import { BotConfig, configProblems, sanitizeConfig } from "@/lib/botConfig";
+import { hasSources } from "@/lib/botSources";
+import { getPageForAgent, PageRecord, saveConfig, setActive } from "@/lib/fbPages";
 import { errorResponse } from "@/lib/graph";
 import { requireAgent } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
+// Problems in the settings themselves, plus a missing AI key.
+async function allProblems(config: BotConfig, page: PageRecord) {
+  const problems = configProblems(config, await hasSources(page.id));
+  if (config.aiEnabled && problems.length === 0) {
+    await resolveAi(config, page.agentIds).catch((e) => problems.push(`${(e as Error).message}.`));
+  }
+  return problems;
+}
 const NOT_FOUND = "Хуудас олдсонгүй. Facebook хуудсаа дахин холбоно уу.";
 
 // GET ?pageId → this Page's chatbot settings
@@ -23,8 +33,9 @@ export async function GET(req: Request) {
       config: page.config,
       active: page.active,
       lastError: page.lastError,
-      problems: configProblems(page.config),
+      problems: await allProblems(page.config, page),
       providers: availableProviders(),
+      keys: await listKeys(agent.id),
       creditsPerReply: CHATBOT_CREDITS,
     });
   } catch (err) {
@@ -41,8 +52,8 @@ export async function PUT(req: Request) {
     if (!body?.pageId) return bad("pageId шаардлагатай");
     const page = await getPageForAgent(agent.id, String(body.pageId));
     if (!page) return bad(NOT_FOUND, 404);
-    const config = sanitizeConfig(body.config);
-    const problems = configProblems(config);
+    const config = await withKeyOwner(sanitizeConfig(body.config), page.config, agent.id);
+    const problems = await allProblems(config, page);
     if (page.active && problems.length > 0) {
       return bad(`Бот ажиллаж байгаа тул хадгалах боломжгүй: ${problems[0]}`);
     }
@@ -65,11 +76,8 @@ export async function POST(req: Request) {
     if (!page) return bad(NOT_FOUND, 404);
 
     if (body.action === "activate") {
-      const problems = configProblems(page.config);
+      const problems = await allProblems(page.config, page);
       if (problems.length > 0) return bad(problems[0]);
-      if (page.config.aiEnabled && !Object.values(availableProviders()).some(Boolean)) {
-        return bad("Серверт AI-ийн API түлхүүр тохируулаагүй байна. Админд хандана уу.");
-      }
       await activatePage(page);
       await setActive(page.id, true);
       return Response.json({ active: true });

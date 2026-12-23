@@ -1,8 +1,10 @@
 // The Messenger chatbot and comment auto-reply: what happens when Facebook tells us about
 // a comment or a message. One webhook serves every agent's Page; each Page's behaviour comes
 // from the settings its agent saved on the "Чатбот" page.
-import { CHATBOT_CREDITS, generateReply, pickProvider } from "./botAi";
+import { getKey } from "./aiKeys";
+import { AiReply, CHATBOT_CREDITS, ChatTurn, generateReply, resolveAi } from "./botAi";
 import { BotConfig } from "./botConfig";
+import { hasSources, sourcesText } from "./botSources";
 import {
   addMessages,
   endHandoff,
@@ -135,7 +137,7 @@ type Messaging = {
   postback?: { mid?: string; payload?: string };
 };
 
-function systemPrompt(page: PageWithToken) {
+function systemPrompt(page: PageWithToken, documents: string) {
   const c = page.config;
   return [
     `Чи бол "${page.name}" Facebook хуудасны туслах. Хэрэглэгчийн мессежид ЗӨВХӨН доорх МЭДЭЭЛЭЛ хэсэгт байгаа зүйлд тулгуурлан хариул.`,
@@ -150,8 +152,37 @@ function systemPrompt(page: PageWithToken) {
     c.aiRules ? `\nНэмэлт дүрэм:\n${c.aiRules}` : "",
     "",
     "МЭДЭЭЛЭЛ:",
-    c.knowledge,
+    [c.knowledge, documents].filter(Boolean).join("\n\n"),
   ].join("\n");
+}
+
+// Whose AI key a Page uses. The browser cannot choose this: it is the agent saving the settings, unless
+// another agent of the same Page already set up that provider and this one has no key for it.
+export async function withKeyOwner(next: BotConfig, saved: BotConfig, agentId: string): Promise<BotConfig> {
+  if (next.aiKey !== "own" || !next.aiProvider) return { ...next, aiKeyOwner: "" };
+  const keepOwner =
+    saved.aiKey === "own" && saved.aiProvider === next.aiProvider && saved.aiKeyOwner && !(await getKey(agentId, next.aiProvider));
+  return { ...next, aiKeyOwner: keepOwner ? saved.aiKeyOwner : agentId };
+}
+
+// One AI answer. The app's own key is paid from the payer's monthly credits; an agent's own key is not.
+export async function aiAnswer(page: PageWithToken, payer: string, history: ChatTurn[], text: string): Promise<AiReply> {
+  const access = await resolveAi(page.config, page.agentIds);
+  const credits = access.own ? 0 : CHATBOT_CREDITS;
+  if (credits) await assertCredits(payer, credits);
+  const ai = await generateReply(access, systemPrompt(page, await sourcesText(page.id)), history, text);
+  await recordUsage({
+    agentId: access.own ? page.config.aiKeyOwner : payer,
+    feature: "chatbot",
+    model: ai.model,
+    inputTokens: ai.inputTokens,
+    outputTokens: ai.outputTokens,
+    costUsd: access.own ? 0 : ai.costUsd,
+    credits,
+    cacheHit: false,
+    listingId: null,
+  });
+  return ai;
 }
 
 async function handleMessage(page: PageWithToken, m: Messaging) {
@@ -191,49 +222,28 @@ async function handleMessage(page: PageWithToken, m: Messaging) {
     return;
   }
 
-  if (!c.aiEnabled || !c.knowledge) return; // free text without AI is left to a person
-  const provider = pickProvider(c.aiProvider);
-  if (!provider) throw new Error("AI-ийн API түлхүүр тохируулаагүй байна");
-
-  // AI replies are paid from the monthly credits of the agent who connected the Page.
+  if (!c.aiEnabled || (!c.knowledge && !(await hasSources(page.id)))) return; // free text without AI is left to a person
   const payer = page.agentIds[0];
   if (!payer) return;
-  try {
-    await assertCredits(payer, CHATBOT_CREDITS);
-  } catch (e) {
-    if (!(e instanceof NoCreditsError)) throw e;
-    await sendText(page, recipient, c.aiFallback, true);
-    throw new Error("AI кредит дууссан тул чатбот AI-аар хариулж чадсангүй");
-  }
 
   await graphJson("POST", `${page.id}/messages`, page.token, {
     recipient,
     sender_action: "typing_on",
   }).catch(() => {});
 
-  const history = await recentMessages(page.id, sender);
-  let ai: Awaited<ReturnType<typeof generateReply>>;
+  let ai: AiReply;
   try {
-    ai = await generateReply(provider, systemPrompt(page), history, text.slice(0, 2000));
+    ai = await aiAnswer(page, payer, await recentMessages(page.id, sender), text.slice(0, 2000));
   } catch (e) {
     // Never leave the person without an answer; the reason is shown on the "Чатбот" page.
     await sendText(page, recipient, c.aiFallback, true);
+    if (e instanceof NoCreditsError) throw new Error("AI кредит дууссан тул чатбот AI-аар хариулж чадсангүй");
     throw e;
   }
-  await recordUsage({
-    agentId: payer,
-    feature: "chatbot",
-    model: ai.model,
-    inputTokens: ai.inputTokens,
-    outputTokens: ai.outputTokens,
-    costUsd: ai.costUsd,
-    credits: CHATBOT_CREDITS,
-    cacheHit: false,
-    listingId: null,
-  });
   const reply = ai.text || c.aiFallback;
   await sendText(page, recipient, reply, true);
   await addMessages(page.id, sender, text.slice(0, 2000), reply.slice(0, 1900));
+  if (page.lastError) await setLastError(page.id, null); // the AI works again
 }
 
 // ---------- Entry point ----------

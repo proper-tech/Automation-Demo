@@ -111,6 +111,10 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
             </>
           )}
         </p>
+        <p className="muted small center">
+          {mode === "signup" && "Бүртгүүлснээр нууцлалын бодлоготой танилцсанд тооцно. "}
+          <Link href="/privacy">Нууцлалын бодлого</Link>
+        </p>
       </form>
     </main>
   );

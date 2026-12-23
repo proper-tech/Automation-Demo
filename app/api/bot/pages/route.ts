@@ -1,5 +1,4 @@
 import { deactivatePage } from "@/lib/bot";
-import { configProblems } from "@/lib/botConfig";
 import { getPageForAgent, listPages, removeMembership } from "@/lib/fbPages";
 import { requireAgent } from "@/lib/session";
 
@@ -17,7 +16,6 @@ export async function GET() {
       pictureUrl: p.pictureUrl,
       active: p.active,
       lastError: p.lastError,
-      ready: configProblems(p.config).length === 0,
     })),
   });
 }

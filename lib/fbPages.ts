@@ -76,7 +76,7 @@ export async function getPageById(pageId: string): Promise<PageWithToken | null>
 }
 
 export async function saveConfig(pageId: string, config: BotConfig) {
-  await query(`UPDATE fb_pages SET config = $2::text::jsonb, updated_at = now() WHERE id = $1`, [pageId, asJson(config)]);
+  await query(`UPDATE fb_pages SET config = $2::text::jsonb, last_error = NULL, updated_at = now() WHERE id = $1`, [pageId, asJson(config)]);
 }
 
 export async function setActive(pageId: string, active: boolean) {
@@ -98,6 +98,7 @@ export async function removeMembership(agentId: string, pageId: string) {
   if (Array.isArray(left) && left.length > 0) return false;
   await query(`DELETE FROM bot_messages WHERE page_id = $1`, [pageId]);
   await query(`DELETE FROM bot_handoffs WHERE page_id = $1`, [pageId]);
+  await query(`DELETE FROM bot_sources WHERE page_id = $1`, [pageId]);
   await query(`DELETE FROM fb_pages WHERE id = $1`, [pageId]);
   return true;
 }
@@ -129,11 +130,8 @@ export async function addMessages(pageId: string, senderId: string, userText: st
     `INSERT INTO bot_messages (page_id, sender_id, role, content) VALUES ($1, $2, 'user', $3), ($1, $2, 'assistant', $4)`,
     [pageId, senderId, userText, reply],
   );
-  // Conversation history is kept for 30 days.
-  await query(
-    `DELETE FROM bot_messages WHERE page_id = $1 AND sender_id = $2 AND created_at < now() - interval '30 days'`,
-    [pageId, senderId],
-  );
+  // Conversation history is kept for 30 days, for everyone (lib/db.ts also cleans up at start).
+  await query(`DELETE FROM bot_messages WHERE created_at < now() - interval '30 days'`);
 }
 
 export async function startHandoff(pageId: string, senderId: string, hours: number) {

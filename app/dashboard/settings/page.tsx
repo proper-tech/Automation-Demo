@@ -12,6 +12,7 @@ export default function SettingsPage() {
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [delPw, setDelPw] = useState("");
 
   async function save(body: Record<string, string>, okText: string) {
     setBusy(true);
@@ -22,6 +23,25 @@ export default function SettingsPage() {
     if (!r.ok) return setMsg({ ok: false, text: d.error });
     setMsg({ ok: true, text: okText });
     router.refresh();
+  }
+
+  async function removeAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (!confirm("Бүртгэл, зар, зураг, үйлчлүүлэгч, холбосон Facebook хуудсууд бүгд бүрмөсөн устана. Буцаах боломжгүй. Үргэлжлүүлэх үү?")) return;
+    setBusy(true);
+    setMsg(null);
+    const r = await fetch("/api/account", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: delPw }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: d.error || "Устгаж чадсангүй. Дахин оролдоно уу." });
+    }
+    try {
+      localStorage.removeItem("fbpp.userToken"); // Facebook token kept by the manual posting page
+    } catch {
+      /* storage unavailable */
+    }
+    window.location.href = "/login";
   }
 
   return (
@@ -46,6 +66,15 @@ export default function SettingsPage() {
         <label className="field"><span>Одоогийн нууц үг</span><input type="password" autoComplete="current-password" maxLength={LIMITS.passwordMax} value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} required /></label>
         <label className="field"><span>Шинэ нууц үг</span><input type="password" autoComplete="new-password" minLength={LIMITS.passwordMin} maxLength={LIMITS.passwordMax} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required /></label>
         <div className="modal-actions span-all"><button className="btn ghost" disabled={busy}>Нууц үг солих</button></div>
+      </form>
+      <form className="card form-grid" onSubmit={removeAccount}>
+        <h2 className="span-all">Бүртгэлээ устгах</h2>
+        <p className="muted small span-all">
+          Бүртгэл, зар, зураг, үйлчлүүлэгч, үзлэг, холбосон Facebook хуудас, чатботын яриа бүрмөсөн устана. Facebook дээр
+          гарсан постууд тэндээ үлдэнэ. <a href="/data-deletion">Дэлгэрэнгүй</a>
+        </p>
+        <label className="field"><span>Нууц үгээ бичиж баталгаажуулна</span><input type="password" autoComplete="current-password" maxLength={LIMITS.passwordMax} value={delPw} onChange={(e) => setDelPw(e.target.value)} required /></label>
+        <div className="modal-actions span-all"><button className="danger" disabled={busy || !delPw}>Бүртгэлээ устгах</button></div>
       </form>
     </div>
   );

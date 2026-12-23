@@ -1,5 +1,14 @@
 // Per-Page chatbot settings. Shared by the server and the settings page (no server-only imports here).
 
+export type Provider = "gemini" | "anthropic" | "openai";
+// The AIs an agent can connect with their own key.
+export const PROVIDERS: { id: Provider; name: string; by: string; keyUrl: string; keyHint: string }[] = [
+  { id: "gemini", name: "Gemini", by: "Google", keyUrl: "https://aistudio.google.com/apikey", keyHint: "AIza..." },
+  { id: "openai", name: "ChatGPT", by: "OpenAI", keyUrl: "https://platform.openai.com/api-keys", keyHint: "sk-..." },
+  { id: "anthropic", name: "Claude", by: "Anthropic", keyUrl: "https://platform.claude.com/settings/keys", keyHint: "sk-ant-..." },
+];
+export const isProvider = (v: unknown): v is Provider => PROVIDERS.some((p) => p.id === v);
+
 export type MenuItem = { id: string; title: string; reply: string };
 
 export type BotConfig = {
@@ -13,7 +22,10 @@ export type BotConfig = {
   handoffHours: number;
   // AI chatbot
   aiEnabled: boolean;
-  aiProvider: "" | "gemini" | "anthropic";
+  aiKey: "platform" | "own"; // the app's AI (credits) or the agent's own API key
+  aiProvider: "" | Provider;
+  aiModel: string; // own key only; empty = the provider's default
+  aiKeyOwner: string; // agent whose key is used; always set by the server
   knowledge: string;
   aiRules: string;
   aiFallback: string;
@@ -30,6 +42,9 @@ export const LIMITS = {
   reply: 1800, // Messenger text limit is 2000
   knowledge: 40000,
   rules: 2000,
+  sources: 10, // attached documents per Page
+  sourceText: 40000, // characters the AI reads from all of them together
+  sourceBytes: 4 * 1024 * 1024, // Vercel accepts request bodies up to 4.5MB
 };
 
 export const DEFAULT_CONFIG: BotConfig = {
@@ -41,7 +56,10 @@ export const DEFAULT_CONFIG: BotConfig = {
   operatorReply: "Баярлалаа! Би удахгүй тантай холбогдоно.",
   handoffHours: 12,
   aiEnabled: false,
+  aiKey: "platform",
   aiProvider: "",
+  aiModel: "",
+  aiKeyOwner: "",
   knowledge: "",
   aiRules: "",
   aiFallback: "Энэ талаар би өөрөө удахгүй хариулъя.",
@@ -74,7 +92,7 @@ export function sanitizeConfig(input: unknown): BotConfig {
     menu.push({ id, title, reply });
   }
 
-  const provider = c.aiProvider === "gemini" || c.aiProvider === "anthropic" ? c.aiProvider : "";
+  const model = str(c.aiModel, 100);
   const hours = Number(c.handoffHours);
 
   return {
@@ -86,7 +104,10 @@ export function sanitizeConfig(input: unknown): BotConfig {
     operatorReply: str(c.operatorReply, LIMITS.reply) || d.operatorReply,
     handoffHours: Number.isFinite(hours) ? Math.min(72, Math.max(1, Math.round(hours))) : d.handoffHours,
     aiEnabled: bool(c.aiEnabled, d.aiEnabled),
-    aiProvider: provider,
+    aiKey: c.aiKey === "own" ? "own" : "platform",
+    aiProvider: isProvider(c.aiProvider) ? c.aiProvider : "",
+    aiModel: /^[\w.:-]+$/.test(model) ? model : "",
+    aiKeyOwner: str(c.aiKeyOwner, 60),
     knowledge: str(c.knowledge, LIMITS.knowledge),
     aiRules: str(c.aiRules, LIMITS.rules),
     aiFallback: str(c.aiFallback, LIMITS.reply) || d.aiFallback,
@@ -98,13 +119,16 @@ export function sanitizeConfig(input: unknown): BotConfig {
 }
 
 // Reasons a config cannot run yet (shown in the UI, checked before activation).
-export function configProblems(c: BotConfig): string[] {
+export function configProblems(c: BotConfig, hasSources = false): string[] {
   const problems: string[] = [];
   if (!c.menuEnabled && !c.aiEnabled && !c.commentEnabled) {
     problems.push("Цэс, AI, сэтгэгдлийн хариултын аль нэгийг асаана уу.");
   }
   if (c.menuEnabled && c.menu.length === 0) problems.push("Цэсэнд дор хаяж нэг товч нэмнэ үү.");
-  if (c.aiEnabled && !c.knowledge) problems.push("AI-д зориулсан мэдлэгийн текстээ оруулна уу.");
+  if (c.aiEnabled && !c.knowledge && !hasSources) {
+    problems.push("AI хариултад бизнесийнхээ мэдээллийг бичих эсвэл файл хавсаргана уу.");
+  }
+  if (c.aiEnabled && c.aiKey === "own" && !c.aiProvider) problems.push("Ямар AI ашиглахаа сонгоно уу.");
   if (c.commentEnabled && !c.commentDm) problems.push("Сэтгэгдэл бичсэн хүнд чатаар илгээх текстээ оруулна уу.");
   return problems;
 }

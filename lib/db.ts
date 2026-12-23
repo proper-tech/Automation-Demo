@@ -54,6 +54,29 @@ CREATE TABLE IF NOT EXISTS bot_messages (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS bot_messages_thread ON bot_messages (page_id, sender_id, id);
+-- Text of the documents attached to a Page's chatbot.
+CREATE TABLE IF NOT EXISTS bot_sources (
+  id text PRIMARY KEY,
+  page_id text NOT NULL,
+  kind text NOT NULL,
+  title text NOT NULL,
+  url text,
+  content text NOT NULL,
+  chars integer NOT NULL,
+  error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  synced_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bot_sources_page ON bot_sources (page_id);
+-- AI API keys agents bring themselves (encrypted).
+CREATE TABLE IF NOT EXISTS ai_keys (
+  agent_id text NOT NULL,
+  provider text NOT NULL,
+  key_enc text NOT NULL,
+  last4 text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (agent_id, provider)
+);
 CREATE TABLE IF NOT EXISTS bot_handoffs (
   page_id text NOT NULL,
   sender_id text NOT NULL,
@@ -173,6 +196,10 @@ async function create(): Promise<Db> {
     await pg.exec(SCHEMA);
   }
   await importOldFiles(db);
+  // Retention promised in /privacy: runs at every server start, and again as the bot works (lib/fbPages.ts).
+  await db.query(`DELETE FROM bot_messages WHERE created_at < now() - interval '30 days'`);
+  await db.query(`DELETE FROM bot_events WHERE created_at < now() - interval '7 days'`);
+  await db.query(`DELETE FROM bot_handoffs WHERE until < now()`);
   return db;
 }
 

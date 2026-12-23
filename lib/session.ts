@@ -120,6 +120,11 @@ export async function getAgent(id: string) {
   return (await readJson<Agent[]>("agents.json", [])).find((a) => a.id === id) ?? null;
 }
 
+export async function passwordMatches(id: string, password: unknown) {
+  const agent = await getAgent(id);
+  return Boolean(agent && typeof password === "string" && (await checkPassword(password, agent.passwordHash)));
+}
+
 export async function updateProfile(id: string, input: Record<string, unknown>) {
   const newPassword = typeof input.newPassword === "string" ? input.newPassword : "";
   const newHash = newPassword ? await hashPassword(newPassword) : null;
