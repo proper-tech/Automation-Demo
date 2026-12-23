@@ -130,7 +130,9 @@ lib/graph.ts                # Graph API helper-ууд
 - Зургийг AI руу илгээхээс өмнө 768px болгож жижигрүүлнэ, `effort: low` ашиглана.
 - `/dashboard/usage` хуудсанд үлдэгдэл, юунд зарцуулсныг харуулна.
 
-API: `POST /api/uploads`, `POST /api/ai/enhance`, `POST /api/ai/describe`, `GET /api/usage`, `GET /api/comparison`, `POST|DELETE|PUT /api/listings/{id}/comparison`.
+API: `POST /api/uploads`, `POST /api/ai/enhance`, `POST /api/ai/describe`, `GET /api/usage`, `GET /api/comparison`, `POST|PATCH|DELETE|PUT /api/listings/{id}/comparison`.
+
+Газрын зураг: `maplibre-gl` ба OpenFreeMap (үнэгүй, түлхүүргүй, OpenStreetMap-ийн өгөгдөл). Агент өөрийн болон ойролцоох зарын байршлыг зураг дээр дарж тэмдэглэнэ. Street View нь Google Maps-ийн энгийн холбоос тул түлхүүр хэрэггүй.
 
 Дүүргийн дундаж үнэ: Үндэсний статистикийн хорооны нээлттэй өгөгдөл (`data.1212.mn`, `lib/districtPrices.ts`). Өдөрт нэг удаа шинэчилж, сүүлийн хуулбарыг `district-prices.json` цуглуулгад хадгална. Төвийн 6 дүүргийг хамарна (Налайх, Багануур, Багахангай ороогүй). unegui.mn зэрэг сайтаас автоматаар зар татахгүй: нөхцөл нь хориглодог.
 

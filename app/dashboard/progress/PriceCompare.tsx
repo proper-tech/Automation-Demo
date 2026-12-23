@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Explanation } from "@/lib/ai";
 import type { Comparison } from "@/lib/comparison";
 import { moneyShort } from "@/lib/format";
+import type { Point } from "@/lib/geo";
 import { LIMITS } from "@/lib/limits";
 import { Icon } from "../Icon";
+import PriceMap, { type Pin } from "./PriceMap";
+
+// An ordinary Google Maps link: needs no key. Google opens the street photo closest to the point.
+const streetView = (p: Point) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
 
 const EMPTY = { place: "", price: "", areaSqm: "", url: "" };
 
@@ -25,14 +30,20 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState<"" | "save" | "ai">("");
+  // What the next tap on the map places: the listing itself ("own") or a nearby listing's id.
+  const [placing, setPlacing] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [ai, setAi] = useState<Explanation | null>(null);
+
+  // The button that starts placing can be far from the map, most of all on a phone.
+  const mapBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (placing) mapBox.current?.scrollIntoView({ block: "center" }); }, [placing]);
 
   const path = `/api/listings/${c.listingId}/comparison`;
   const money = (n: number) => moneyShort(n, c.currency);
   const { district, nearby } = c;
 
-  async function send(what: "save" | "ai", url: string, init: RequestInit) {
+  async function send(what: "save" | "ai", url: string, init: RequestInit, keepAi = false) {
     setBusy(what);
     setErr("");
     try {
@@ -41,7 +52,7 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
       if (!r.ok) throw new Error(d.error || `Алдаа (${r.status})`);
       if (d.comparison) {
         setC(d.comparison);
-        setAi(null); // it described the earlier numbers
+        if (!keepAi) setAi(null); // it described the earlier numbers
       }
       return d;
     } catch (e) {
@@ -55,7 +66,15 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const d = await send("save", path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
-    if (d) setF(EMPTY);
+    if (!d) return;
+    setF(EMPTY);
+    setPlacing(d.added);
+  }
+
+  async function place(p: Point) {
+    const item = placing === "own" ? "" : `?item=${placing}`;
+    const d = await send("save", path + item, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ location: p }) }, true);
+    if (d) setPlacing(null);
   }
 
   async function explain() {
@@ -64,6 +83,11 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
   }
 
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+
+  const pins: Pin[] = nearby.items.flatMap((i) =>
+    i.location ? [{ ...i.location, id: i.id, kind: i.counts ? "near" as const : "old" as const, label: money(i.price), title: `${i.place} · ${i.areaSqm} м² · ${money(i.perSqm)}/м²` }] : []);
+  if (c.location) pins.push({ ...c.location, id: "own", kind: "own", label: c.price ? `Таны зар · ${money(c.price)}` : "Таны зар", title: "Таны зар" });
+  const placingItem = nearby.items.find((i) => i.id === placing);
 
   return (
     <div className="compare">
@@ -111,7 +135,11 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
                       {money(i.price)} · {i.areaSqm} м² · {money(i.perSqm)}/м²{!i.counts && " · 90 хоногоос хуучин тул тооцоогүй"}
                     </span>
                   </span>
-                  <button type="button" className="iconbtn" aria-label={`${i.place} зарыг хасах`} disabled={busy !== ""} onClick={() => send("save", `${path}?item=${i.id}`, { method: "DELETE" })}>
+                  {i.location && <a className="btn-sm" href={streetView(i.location)} target="_blank" rel="noopener noreferrer">Street View</a>}
+                  <button type="button" className="btn-sm" aria-label={`${i.place}: байршлыг газрын зурагт тэмдэглэх`} disabled={busy !== ""} onClick={() => setPlacing(i.id)}>
+                    <Icon name="map" /> Байршил
+                  </button>
+                  <button type="button" className="iconbtn" aria-label={`${i.place} зарыг хасах`} disabled={busy !== ""} onClick={() => { if (placing === i.id) setPlacing(null); send("save", `${path}?item=${i.id}`, { method: "DELETE" }); }}>
                     <Icon name="trash" />
                   </button>
                 </li>
@@ -142,6 +170,26 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
           </form>
         </div>
       )}
+
+      {(pins.length > 0 || placing) && (
+        <div ref={mapBox}>
+          {placing && (
+            <p className="note place-note" role="status">
+              <span>{placingItem ? `«${placingItem.place}» зар хаана байна?` : "Таны зар хаана байна?"} Газрын зураг дээр дарж тэмдэглэнэ үү.</span>
+              <button type="button" className="btn-sm" onClick={() => setPlacing(null)}>Болих</button>
+            </p>
+          )}
+          <PriceMap pins={pins} start={c.location ?? c.mapStart} onPick={placing && !busy ? place : null} />
+        </div>
+      )}
+      <p className="map-actions">
+        {placing !== "own" && (
+          <button type="button" className="btn-sm" disabled={busy !== ""} onClick={() => setPlacing("own")}>
+            <Icon name="map" /> {c.location ? "Байршил засах" : "Байршлаа газрын зурагт тэмдэглэх"}
+          </button>
+        )}
+        {c.location && <a className="btn-sm" href={streetView(c.location)} target="_blank" rel="noopener noreferrer"><Icon name="camera" /> Google Street View</a>}
+      </p>
 
       {(district.refs.length > 0 || nearby.diffPct !== null) && (
         ai ? (

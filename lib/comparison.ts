@@ -2,6 +2,7 @@
 // Every number is worked out here from real records. The AI (lib/ai.ts) only puts the result into words.
 import type { Comparable } from "./comparables";
 import { coveredDistrict, type DistrictPrices } from "./districtPrices";
+import { type Point, startPoint } from "./geo";
 import type { Listing } from "./listings";
 
 // Fewer nearby listings than this say little about the area, so no conclusion is shown.
@@ -10,12 +11,15 @@ export const MIN_NEARBY = 3;
 export const NEARBY_MAX_DAYS = 90;
 
 export type Reference = { label: string; value: number; diffPct: number };
-export type NearbyItem = { id: string; place: string; price: number; areaSqm: number; url: string; perSqm: number; addedAt: string; counts: boolean };
+export type NearbyItem = { id: string; place: string; price: number; areaSqm: number; url: string; perSqm: number; addedAt: string; counts: boolean; location: Point | null };
 export type Comparison = {
   listingId: string;
   currency: string;
   rent: boolean;
   perSqm: number | null;
+  price: number | null;
+  location: Point | null;
+  mapStart: Point; // what the map shows before any point is set
   // unit: what the values are for. Either refs has rows (and reason is null), or reason says in plain words why not.
   district: { name: string; month: string; unit: "sqm" | "month"; refs: Reference[]; reason: null } | { refs: []; reason: string };
   nearby: { items: NearbyItem[]; median: number | null; diffPct: number | null; needed: number };
@@ -62,7 +66,7 @@ export function compare(l: Listing, comparables: Comparable[], prices: DistrictP
     .filter((c) => c.listingId === l.id && c.currency === l.currency && c.dealType === l.dealType)
     .map((c) => ({
       id: c.id, place: c.place, price: c.price, areaSqm: c.areaSqm, url: c.url, addedAt: c.addedAt,
-      perSqm: c.price / c.areaSqm, counts: c.addedAt >= oldest,
+      perSqm: c.price / c.areaSqm, counts: c.addedAt >= oldest, location: c.location ?? null,
     }))
     .sort((a, b) => a.perSqm - b.perSqm);
   const used = items.filter((i) => i.counts);
@@ -72,6 +76,9 @@ export function compare(l: Listing, comparables: Comparable[], prices: DistrictP
     currency: l.currency,
     rent: l.dealType === "rent",
     perSqm,
+    price: l.price,
+    location: l.location ?? null,
+    mapStart: startPoint(l.district),
     district: compareDistrict(l, prices, perSqm),
     nearby: { items, median: mid, diffPct: mid && perSqm ? diff(perSqm, mid) : null, needed: Math.max(0, MIN_NEARBY - used.length) },
   };

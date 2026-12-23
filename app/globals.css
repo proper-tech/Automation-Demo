@@ -1211,6 +1211,24 @@ input[type="date"] { width: 100%; min-height: 50px; font: inherit; color: var(--
 .nearby { margin-bottom: 14px; padding: 14px 16px; border-radius: 10px; background: var(--bg); }
 .nearby form > p { margin: 0 0 10px; }
 .nearby-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.nearby li { flex-wrap: wrap; }
+.nearby li > span { flex-basis: 220px; }
+.pricemap { height: 340px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.pricemap > p { margin: 0; padding: 16px; }
+.pricemap-canvas { width: 100%; height: 100%; }
+.pricemap.picking { border: 2px solid var(--accent); }
+.pricemap.picking .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; }
+.pricemap.picking .pricepin { pointer-events: none; }
+/* The map itself is always light, so its pins keep the same colours in dark mode. */
+.pricepin { padding: 4px 9px; border-radius: 8px; border: 1px solid #08694a; background: #fff; color: #14231c; font-size: 15px; font-weight: 600; line-height: 1.3; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.pricepin::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #08694a; }
+.pricepin { margin-top: -6px; }
+.pricepin.own { background: #08694a; color: #fff; z-index: 2; }
+.pricepin.old { border-color: #75897e; color: #5b6b62; font-weight: 400; }
+.pricepin:hover { z-index: 3; }
+.place-note { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.place-note > span { flex: 1; }
+.map-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .compare-ai { padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); display: grid; gap: 8px; }
 .compare-ai p { margin: 0; display: flex; gap: 10px; }
 .compare-ai .icon { flex: none; margin-top: 4px; color: var(--accent); }

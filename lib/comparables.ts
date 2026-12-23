@@ -1,6 +1,7 @@
 // Similar listings nearby that an agent found elsewhere and typed in, to compare one of their listings with.
 // Entered by hand on purpose: unegui.mn and other listing sites do not allow automatic collection.
 import crypto from "crypto";
+import { type Point, pointOrNull } from "./geo";
 import { LIMITS } from "./limits";
 import type { Listing } from "./listings";
 import { num, readJson, str, update } from "./store";
@@ -15,6 +16,7 @@ export type Comparable = {
   price: number;
   areaSqm: number;
   url: string;
+  location?: Point | null; // rows from before the map lack it
   // Copied from the listing: prices in another currency, or rents, cannot be compared if the listing changes later.
   currency: string;
   dealType: Listing["dealType"];
@@ -59,6 +61,16 @@ export function addComparable(agentId: string, listing: Listing, input: Record<s
     };
     rows.push(c);
     return c;
+  });
+}
+
+export function locateComparable(agentId: string, listingId: string, id: string, location: unknown) {
+  const point = pointOrNull(location);
+  if (!point) throw new ComparableError("Газрын зураг дээр Монгол доторх цэг сонгоно уу");
+  return update<Comparable, boolean>(COMPARABLES, (rows) => {
+    const c = rows.find((x) => x.id === id && x.agentId === agentId && x.listingId === listingId);
+    if (c) c.location = point;
+    return Boolean(c);
   });
 }
 
