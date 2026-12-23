@@ -1,7 +1,11 @@
 import { listClients, listViewings } from "@/lib/crm";
+import { getGoal } from "@/lib/goals";
+import { commissionSum, soldListings } from "@/lib/insights";
 import { listListings } from "@/lib/listings";
+import { localDay, tzOf } from "@/lib/period";
 import { requireAgent } from "@/lib/session";
 import { dailyTask, listGroups, listShares } from "@/lib/sharing";
+import { listTasks } from "@/lib/tasks";
 
 // GET → everything the overview page needs for the logged-in agent, in one call.
 // ?tz=<minutes from getTimezoneOffset()> so "today" means the agent's own day.
@@ -9,7 +13,7 @@ export async function GET(req: Request) {
   const agent = await requireAgent();
   if (agent instanceof Response) return agent;
 
-  const tz = Number(new URL(req.url).searchParams.get("tz") ?? 0) || 0;
+  const tz = tzOf(req);
   const localNow = new Date(Date.now() - tz * 60_000);
   const dayStart = Date.UTC(localNow.getUTCFullYear(), localNow.getUTCMonth(), localNow.getUTCDate()) + tz * 60_000;
   const dayEnd = dayStart + 86_400_000;
@@ -17,19 +21,22 @@ export async function GET(req: Request) {
   const monthKey = localNow.toISOString().slice(0, 7);
   const yearKey = localNow.toISOString().slice(0, 4);
 
-  const [listings, clients, viewings, groups, shares] = await Promise.all([
+  const [listings, clients, viewings, groups, shares, tasks, goal] = await Promise.all([
     listListings({ ownerId: agent.id }),
     listClients(agent.id),
     listViewings(agent.id),
     listGroups(agent.id),
     listShares(agent.id),
+    listTasks(agent.id),
+    getGoal(agent.id, monthKey),
   ]);
   const byId = Object.fromEntries(listings.map((l) => [l.id, l]));
   const clientById = Object.fromEntries(clients.map((c) => [c.id, c]));
 
-  const commission = (l: (typeof listings)[number]) =>
-    l.soldPrice !== null && l.commissionPct !== null ? (l.soldPrice * l.commissionPct) / 100 : 0;
-  const sold = listings.filter((l) => l.status === "sold" && l.soldAt);
+  const sold = soldListings(listings);
+  const soldIn = (period: string) => sold.filter((l) => localDay(l.soldAt!, tz).startsWith(period));
+  const month = commissionSum(soldIn(monthKey));
+  const today = localDay(Date.now(), tz);
   const openClients = clients.filter((c) => c.stage !== "won" && c.stage !== "lost");
   const t = (iso: string) => new Date(iso).getTime();
 
@@ -53,9 +60,11 @@ export async function GET(req: Request) {
       viewingsWeek: viewings.filter((v) => v.status === "scheduled" && t(v.at) >= dayStart && t(v.at) < weekEnd).length,
     },
     money: {
-      commissionMonth: sold.filter((l) => l.soldAt!.startsWith(monthKey)).reduce((s, l) => s + commission(l), 0),
-      commissionYear: sold.filter((l) => l.soldAt!.startsWith(yearKey)).reduce((s, l) => s + commission(l), 0),
-      dealsYear: sold.filter((l) => l.soldAt!.startsWith(yearKey)).length,
+      commissionMonth: month.mnt,
+      commissionMonthUsd: month.usd,
+      commissionYear: commissionSum(soldIn(yearKey)).mnt,
+      dealsYear: soldIn(yearKey).length,
+      goalMonth: goal.commission,
       pipelineValue: listings
         .filter((l) => (l.status === "ready" || l.status === "posted") && l.dealType === "sale")
         .reduce((s, l) => s + (l.price ?? 0), 0),
@@ -66,6 +75,9 @@ export async function GET(req: Request) {
         .filter((c) => c.nextFollowUp && t(c.nextFollowUp) < dayEnd)
         .sort((a, b) => a.nextFollowUp!.localeCompare(b.nextFollowUp!))
         .map((c) => ({ id: c.id, name: c.name, phone: c.phone, stage: c.stage, nextFollowUp: c.nextFollowUp, overdue: t(c.nextFollowUp!) < dayStart })),
+      tasks: tasks
+        .filter((x) => !x.doneAt && x.due && x.due <= today)
+        .map((x) => ({ id: x.id, text: x.text, overdue: x.due! < today })),
       drafts: listings.filter((l) => l.status === "draft").slice(0, 5).map((l) => ({ id: l.id, title: l.title })),
     },
     upcoming: viewings

@@ -1,0 +1,93 @@
+"use client";
+
+import Link from "next/link";
+import type { ListingHealth } from "@/lib/insights";
+import { formatPrice, STATUS_LABEL } from "@/lib/postText";
+import { toLocalInput } from "@/lib/format";
+import { Icon } from "../Icon";
+import { Loading } from "../Loading";
+import { useLoad } from "../useLoad";
+
+export default function ProgressPage() {
+  const { data, err } = useLoad<{ rows: ListingHealth[]; countingSince: string | null }>("/api/listing-progress");
+
+  if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
+  if (!data) return <Loading rows={3} narrow />;
+
+  const attention = data.rows.filter((r) => r.tips.length > 0).length;
+  return (
+    <div className="page narrow">
+      <header className="page-head">
+        <div>
+          <h1>Зарын явц</h1>
+          <p className="muted">
+            {data.rows.length === 0 ? "Зарж байгаа зар бүр хэр явж байгааг энд харуулна."
+              : attention === 0 ? "Бүх зар тань сайн байна."
+              : `${data.rows.length} зараас ${attention}-д нь зөвлөгөө байна.`}
+          </p>
+        </div>
+      </header>
+
+      {data.rows.length === 0 && (
+        <div className="card empty">
+          <span className="empty-icon"><Icon name="building" size={28} /></span>
+          <h2>Зарж байгаа зар алга</h2>
+          <p className="muted">Зараа «Нийтлэх» дарсны дараа энд гарч ирнэ.</p>
+          <Link href="/dashboard/listings/new" className="btn primary"><Icon name="plus" /> Шинэ зар оруулах</Link>
+        </div>
+      )}
+
+      {data.rows.map((r) => (
+        <section key={r.id} className="card health">
+          <Link href={`/dashboard/listings/${r.id}`} className="health-head">
+            {r.image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/uploads/${r.image}`} alt="" />
+            ) : (
+              <span className="noimg-sm"><Icon name="building" /></span>
+            )}
+            <span>
+              <strong>{r.title}</strong>
+              <span className="muted">{formatPrice(r.price, r.currency) || "Үнэ тодорхойгүй"}</span>
+              <span className={`status s-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+            </span>
+          </Link>
+          <dl className="health-nums">
+            <div>
+              <dt>Зарласан</dt>
+              <dd>{r.days} <small>хоног</small></dd>
+            </div>
+            <div>
+              <dt>Холбоос нээсэн</dt>
+              <dd>{r.opens} <small>удаа</small></dd>
+              {r.opensWeek > 0 && r.opensWeek < r.opens && <span className="muted small">7 хоногт {r.opensWeek}</span>}
+            </div>
+            <div>
+              <dt>Үзлэг</dt>
+              <dd>{r.viewingsDone} <small>болсон</small></dd>
+              {r.viewingsPlanned > 0 && <span className="muted small">{r.viewingsPlanned} товлосон</span>}
+            </div>
+          </dl>
+          {r.tips.length === 0 ? (
+            <p className="health-good"><Icon name="check" /> Сайн байна, нэмж хийх зүйл алга.</p>
+          ) : (
+            <ul className="health-tips">
+              {r.tips.map((t) => (
+                <li key={t.text}>
+                  <Icon name="alert" /> <span>{t.text}</span>
+                  <Link href={t.href} className="btn-sm">{t.action}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+
+      {data.rows.length > 0 && data.countingSince && (
+        <p className="muted small">
+          «Холбоос нээсэн» нь үйлчлүүлэгчид илгээсэн зарын холбоосыг нээсэн тоо. {toLocalInput(data.countingSince).slice(0, 10).replaceAll("-", ".")}-ний өдрөөс тоолж эхэлсэн, таны өөрийн нээснийг оруулахгүй.
+        </p>
+      )}
+    </div>
+  );
+}

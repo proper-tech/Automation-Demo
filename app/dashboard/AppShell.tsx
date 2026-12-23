@@ -20,6 +20,15 @@ const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = 
   { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" },
   { href: "/dashboard/viewings", label: "Үзлэгүүд", icon: "calendar" },
 ];
+// How the work is going.
+const NAV_RESULTS: typeof NAV = [
+  { href: "/dashboard/goal", label: "Сарын зорилго", icon: "target" },
+  { href: "/dashboard/tasks", label: "Хийх ажлууд", icon: "todo" },
+  { href: "/dashboard/activity", label: "Сүүлийн үйлдлүүд", icon: "clock" },
+  { href: "/dashboard/progress", label: "Зарын явц", icon: "pulse" },
+  { href: "/dashboard/stats", label: "Статистик", icon: "chart" },
+];
+// Set up once, opened rarely: folded away so the daily entries fit on a laptop screen.
 const NAV_BOTTOM: typeof NAV = [
   { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
   { href: "/dashboard/facebook", label: "Гараар пост", icon: "send" },
@@ -41,6 +50,8 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  // null: follow the page (open while one of its pages is on screen). A click decides from then on.
+  const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
 
   useEffect(() => setOpen(false), [path]);
@@ -96,6 +107,9 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
       )}
     </Link>
   );
+  const others = admin ? [ADMIN_NAV, ...NAV_BOTTOM] : NAV_BOTTOM;
+  const inOthers = others.some(active);
+  const showOthers = moreOpen ?? inOthers;
   const initials = agent.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
   return (
@@ -117,8 +131,12 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
               <Icon name="plus" /> Шинэ зар оруулах
             </Link>
             <nav className="side-nav">{NAV.map(link)}</nav>
-            <span className="side-group">Бусад</span>
-            <nav className="side-nav">{(admin ? [ADMIN_NAV, ...NAV_BOTTOM] : NAV_BOTTOM).map(link)}</nav>
+            <span className="side-group">Миний үр дүн</span>
+            <nav className="side-nav">{NAV_RESULTS.map(link)}</nav>
+            <button className="side-link side-more" onClick={() => setMoreOpen(!showOthers)} aria-expanded={showOthers}>
+              <Icon name="chevron" /> <span>Бусад</span>
+            </button>
+            {showOthers && <nav className="side-nav">{others.map(link)}</nav>}
           </div>
           <div className="side-foot">
             <div className="me">

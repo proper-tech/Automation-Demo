@@ -77,6 +77,13 @@ CREATE TABLE IF NOT EXISTS ai_keys (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (agent_id, provider)
 );
+-- Opens of each listing's public link, one number per day.
+CREATE TABLE IF NOT EXISTS link_opens (
+  listing_id text NOT NULL,
+  day date NOT NULL,
+  opens integer NOT NULL,
+  PRIMARY KEY (listing_id, day)
+);
 CREATE TABLE IF NOT EXISTS bot_handoffs (
   page_id text NOT NULL,
   sender_id text NOT NULL,
@@ -196,6 +203,10 @@ async function create(): Promise<Db> {
     await pg.exec(SCHEMA);
   }
   await importOldFiles(db);
+  // When link opens began to be counted. After the import, which only runs while collections is empty.
+  await db.query(`INSERT INTO collections (name, data) VALUES ('_link_opens_since', $1::text::jsonb) ON CONFLICT (name) DO NOTHING`, [
+    JSON.stringify(new Date().toISOString()),
+  ]);
   // Retention promised in /privacy: runs at every server start, and again as the bot works (lib/fbPages.ts).
   await db.query(`DELETE FROM bot_messages WHERE created_at < now() - interval '30 days'`);
   await db.query(`DELETE FROM bot_events WHERE created_at < now() - interval '7 days'`);

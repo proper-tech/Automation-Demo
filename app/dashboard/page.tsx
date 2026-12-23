@@ -30,13 +30,15 @@ function Spot({ children }: { children: React.ReactNode }) {
 }
 
 type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; clientId: string; clientName: string; clientPhone: string };
+type TaskRow = { id: string; text: string; overdue: boolean };
 type Overview = {
   agent: { name: string };
   counts: Record<"draft" | "ready" | "posted" | "sold" | "activeListings" | "openClients" | "newClientsWeek" | "viewingsWeek", number>;
-  money: { commissionMonth: number; commissionYear: number; dealsYear: number; pipelineValue: number };
+  money: { commissionMonth: number; commissionMonthUsd: number; goalMonth: number | null; commissionYear: number; dealsYear: number; pipelineValue: number };
   today: {
     viewings: ViewingRow[];
     followUps: { id: string; name: string; phone: string; stage: keyof typeof STAGE_LABEL; nextFollowUp: string; overdue: boolean }[];
+    tasks: TaskRow[];
     drafts: { id: string; title: string }[];
   };
   upcoming: ViewingRow[];
@@ -52,8 +54,8 @@ function greeting() {
 export default function OverviewPage() {
   const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState("");
-  // The viewing just marked done, so a wrong tap can be taken back.
-  const [undo, setUndo] = useState<ViewingRow | null>(null);
+  // What was just marked done, so a wrong tap can be taken back.
+  const [undo, setUndo] = useState<{ text: string; back: () => void } | null>(null);
   const [saveErr, setSaveErr] = useState("");
 
   useEffect(() => {
@@ -86,14 +88,30 @@ export default function OverviewPage() {
       const viewings = status === "done" ? others : [...others, v].sort((p, q) => p.at.localeCompare(q.at));
       return { ...x, today: { ...x.today, viewings } };
     });
-    setUndo(status === "done" ? v : null);
+    setUndo(status === "done" ? { text: "Үзлэг болсон гэж тэмдэглэлээ.", back: () => setStatus(v, "scheduled") } : null);
+  }
+
+  async function setTaskDone(t: TaskRow, done: boolean) {
+    setSaveErr("");
+    const r = await fetch(`/api/tasks/${t.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done }),
+    }).catch(() => null);
+    if (!r?.ok) return setSaveErr("Хадгалж чадсангүй. Интернэтээ шалгаад дахин дарна уу.");
+    setO((x) => {
+      if (!x) return x;
+      const others = x.today.tasks.filter((o) => o.id !== t.id);
+      return { ...x, today: { ...x.today, tasks: done ? others : [...others, t] } };
+    });
+    setUndo(done ? { text: "Ажлыг хийсэн гэж тэмдэглэлээ.", back: () => setTaskDone(t, false) } : null);
   }
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
   if (!o) return <Loading rows={4} />;
 
   const firstName = o.agent.name.split(/\s+/)[0];
-  const todayCount = o.today.viewings.length + o.today.followUps.length;
+  const todayCount = o.today.viewings.length + o.today.followUps.length + o.today.tasks.length;
   const empty = o.counts.activeListings + o.counts.draft + o.counts.sold === 0 && o.counts.openClients === 0;
 
   return (
@@ -133,8 +151,8 @@ export default function OverviewPage() {
       {saveErr && <p className="note err-note">{saveErr}</p>}
       {undo && (
         <p className="toast" role="status">
-          Үзлэг болсон гэж тэмдэглэлээ.{" "}
-          <button className="link" onClick={() => setStatus(undo, "scheduled")}>Буцаах</button>
+          {undo.text}{" "}
+          <button className="link" onClick={undo.back}>Буцаах</button>
         </p>
       )}
 
@@ -180,6 +198,19 @@ export default function OverviewPage() {
                       <Icon name="phone" size={14} /> {c.phone}
                     </a>
                   )}
+                </li>
+              ))}
+              {o.today.tasks.map((t) => (
+                <li key={t.id}>
+                  <span className={t.overdue ? "agenda-time late" : "agenda-time"}>{t.overdue ? "Хоцорсон" : "—"}</span>
+                  <span className="agenda-icon green"><Icon name="todo" /></span>
+                  <div className="agenda-body">
+                    <strong>{t.text}</strong>
+                    <span className="muted">Хийх ажил</span>
+                  </div>
+                  <button className="btn-sm" onClick={() => setTaskDone(t, true)}>
+                    <Icon name="check" size={14} /> Хийсэн
+                  </button>
                 </li>
               ))}
               {o.today.drafts.map((d) => (
@@ -272,14 +303,17 @@ export default function OverviewPage() {
           </Link>
         </Spot>
         <Spot>
-          <div className="kpi accent">
+          <Link href="/dashboard/goal" className="kpi accent">
             <span className="kpi-label">Энэ сарын шимтгэл</span>
             {/* Money keeps the local counter: React Bits CountUp can't print "1,2 сая ₮". */}
             <strong><CountUp value={o.money.commissionMonth} format={moneyShort} /></strong>
             <span className="kpi-sub">
-              Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ
+              {o.money.commissionMonthUsd > 0 && <>+ {moneyShort(o.money.commissionMonthUsd, "USD")} · </>}
+              {o.money.goalMonth
+                ? `Зорилгын ${Math.floor((o.money.commissionMonth / o.money.goalMonth) * 100)}%`
+                : <>Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ</>}
             </span>
-          </div>
+          </Link>
         </Spot>
       </section>
 
