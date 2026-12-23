@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import type { Comparison } from "@/lib/comparison";
 import type { ListingHealth } from "@/lib/insights";
 import { formatPrice, STATUS_LABEL } from "@/lib/postText";
 import { toLocalInput } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { useLoad } from "../useLoad";
+import PriceCompare from "./PriceCompare";
 
 export default function ProgressPage() {
   const { data, err } = useLoad<{ rows: ListingHealth[]; countingSince: string | null }>("/api/listing-progress");
+  const prices = useLoad<{ rows: Comparison[] }>("/api/comparison");
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
   if (!data) return <Loading rows={3} />;
@@ -80,6 +83,7 @@ export default function ProgressPage() {
               ))}
             </ul>
           )}
+          <Prices id={r.id} rows={prices.data?.rows} failed={Boolean(prices.err)} />
         </section>
       ))}
 
@@ -90,4 +94,12 @@ export default function ProgressPage() {
       )}
     </div>
   );
+}
+
+// Loaded after the rest of the card: reading new official prices can take a few seconds.
+function Prices({ id, rows, failed }: { id: string; rows?: Comparison[]; failed: boolean }) {
+  const found = rows?.find((c) => c.listingId === id);
+  if (found) return <PriceCompare initial={found} />;
+  if (rows) return null;
+  return <p className="compare muted">{failed ? "Үнийн харьцуулалтыг ачаалж чадсангүй. Хуудсаа дахин нээнэ үү." : "Үнийг харьцуулж байна…"}</p>;
 }

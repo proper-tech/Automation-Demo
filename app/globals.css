@@ -1196,6 +1196,24 @@ input[type="date"] { width: 100%; min-height: 50px; font: inherit; color: var(--
 .health-tips li { display: flex; align-items: center; gap: 10px; }
 .health-tips li > .icon { color: var(--amber); }
 .health-tips li > span { flex: 1; min-width: 0; }
+.compare { margin: 16px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.compare h3 { margin: 0 0 8px; font-size: 17px; }
+.compare h3 .muted { font-weight: 400; }
+.compare > .muted.small { margin: 12px 0 0; }
+.compare-rows, .nearby ul { list-style: none; margin: 0 0 12px; padding: 0; }
+.compare-rows li, .nearby li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.compare-rows li:first-child, .nearby li:first-child { border-top: 0; }
+.compare-rows li > span, .nearby li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.compare-rows li .small, .nearby li .small { display: block; }
+.diff { white-space: nowrap; }
+.diff.over { color: var(--amber); }
+.diff.under { color: var(--accent); }
+.nearby { margin-bottom: 14px; padding: 14px 16px; border-radius: 10px; background: var(--bg); }
+.nearby form > p { margin: 0 0 10px; }
+.nearby-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.compare-ai { padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); display: grid; gap: 8px; }
+.compare-ai p { margin: 0; display: flex; gap: 10px; }
+.compare-ai .icon { flex: none; margin-top: 4px; color: var(--accent); }
 .health-good { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 600; }
 
 /* Statistics */
@@ -1229,6 +1247,9 @@ input[type="date"] { width: 100%; min-height: 50px; font: inherit; color: var(--
 .sources-bars strong { text-align: right; }
 
 @media (max-width: 560px) {
+  .compare-rows li { flex-wrap: wrap; }
+  .compare-rows li > span { flex-basis: 60%; }
+  .nearby-fields { grid-template-columns: 1fr; }
   .health-nums { gap: 6px; }
   .health-nums > div { padding: 10px; }
   .health-nums dt { font-size: 14px; }

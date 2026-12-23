@@ -24,6 +24,7 @@ type Usage = {
 
 const LABEL: Record<string, string> = {
   describe: "AI тайлбар бичих",
+  compare: "Үнийн харьцуулалтыг тайлбарлах",
   enhance: "Зураг гэрэлтүүлэх",
   chatbot: "Чатбот хариулт",
 };
