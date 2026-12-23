@@ -46,7 +46,7 @@ export default function TasksPage() {
   }
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
-  if (!data) return <Loading rows={3} narrow />;
+  if (!data) return <Loading rows={3} />;
 
   const today = dayKey(0);
   const open = data.tasks.filter((t) => !t.doneAt);
@@ -78,7 +78,7 @@ export default function TasksPage() {
   );
 
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head">
         <div>
           <h1>Хийх ажлууд</h1>

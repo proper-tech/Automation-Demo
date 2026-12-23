@@ -28,7 +28,7 @@ export default function StatsPage() {
   const [metric, setMetric] = useState<Metric>("commission");
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
-  if (!data) return <Loading rows={3} narrow />;
+  if (!data) return <Loading rows={3} />;
 
   const { year, quarters } = data.years[yearIndex];
   const x = data.extra;
@@ -36,7 +36,7 @@ export default function StatsPage() {
   const sourceMax = Math.max(1, ...data.sources.map((s) => s.count));
 
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head">
         <div>
           <h1>Статистик</h1>

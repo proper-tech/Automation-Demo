@@ -26,14 +26,14 @@ export default function GoalPage() {
   const [editing, setEditing] = useState(false);
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
-  if (!data) return <Loading rows={2} narrow />;
+  if (!data) return <Loading rows={2} />;
 
   const { goal, done, daysLeft } = data;
   const set = ROWS.filter((r) => goal[r.key]);
   const month = Number(data.month.slice(5));
 
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head">
         <div>
           <h1>{month}-р сарын зорилго</h1>
@@ -123,12 +123,14 @@ function GoalForm({ goal, onCancel, onSaved }: { goal: GoalTargets; onCancel?: (
     <form className="card goal-form" onSubmit={save}>
       <h2>Энэ сард юунд хүрэхийг хүсэж байна вэ?</h2>
       <p className="muted">Хүссэнээ л бөглөөрэй. Дараагийн саруудад мөн энэ зорилго хэвээр үлдэнэ.</p>
-      <label className="field">
-        <span>Шимтгэл, сая төгрөгөөр</span>
-        <input type="text" inputMode="decimal" value={mln} onChange={(e) => setMln(e.target.value)} maxLength={8} placeholder="Жишээ: 10" />
-      </label>
-      {count("Хэдэн гэрээ хийх", deals, setDeals, "Жишээ: 2")}
-      {count("Хэдэн шинэ зар оруулах", listings, setListings, "Жишээ: 8")}
+      <div className="goal-fields">
+        <label className="field">
+          <span>Шимтгэл, сая төгрөгөөр</span>
+          <input type="text" inputMode="decimal" value={mln} onChange={(e) => setMln(e.target.value)} maxLength={8} placeholder="Жишээ: 10" />
+        </label>
+        {count("Хэдэн гэрээ хийх", deals, setDeals, "Жишээ: 2")}
+        {count("Хэдэн шинэ зар оруулах", listings, setListings, "Жишээ: 8")}
+      </div>
       {err && <p className="note err-note" role="alert">{err}</p>}
       <div className="modal-actions">
         {onCancel && <button type="button" className="btn ghost" onClick={onCancel}>Болих</button>}

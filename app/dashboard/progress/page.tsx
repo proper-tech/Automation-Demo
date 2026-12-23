@@ -12,11 +12,11 @@ export default function ProgressPage() {
   const { data, err } = useLoad<{ rows: ListingHealth[]; countingSince: string | null }>("/api/listing-progress");
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
-  if (!data) return <Loading rows={3} narrow />;
+  if (!data) return <Loading rows={3} />;
 
   const attention = data.rows.filter((r) => r.tips.length > 0).length;
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head">
         <div>
           <h1>Зарын явц</h1>
