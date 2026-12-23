@@ -134,7 +134,7 @@ function QuarterChart({ quarters, metric, title }: { quarters: QuarterRow[]; met
                 <span className="qvalue">{q.future ? "" : show(metric, value)}</span>
                 {!q.future && <span className="qbar" style={{ height: max ? `${(value / max) * 150}px` : 0 }} />}
               </div>
-              <strong>{ROMAN[i]} улирал</strong>
+              <strong>{ROMAN[i]}<span className="qword"> улирал</span></strong>
               <small className="muted">{q.current ? "одоо" : MONTHS[i]}</small>
               {!q.future && (
                 <span className="qtip" role="tooltip">

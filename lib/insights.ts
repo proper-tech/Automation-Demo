@@ -105,9 +105,9 @@ export function listingHealth(
           action: "Зураг нэмэх", href: edit,
         });
       }
-      if (done >= 3 && planned === 0) tips.push({ text: `${done} хүн үзсэн ч гэрээ болоогүй. Үнийг эзэнтэй нь ярилцаарай.`, action: "Зараа засах", href: edit });
+      if (done >= 3 && planned === 0) tips.push({ text: `${done} үзлэг болсон ч гэрээ болоогүй. Үнийг эзэнтэй нь ярилцаарай.`, action: "Зараа засах", href: edit });
       else if (opens.total >= 20 && done + planned === 0) tips.push({ text: `Холбоосыг ${opens.total} удаа нээсэн ч үзлэг алга. Үнэ, зургаа шалгаарай.`, action: "Зараа засах", href: edit });
-      if (d.groups.length > 0 && !d.shares.some((s) => s.listingId === l.id && s.sharedAt >= weekAgo)) {
+      if (d.groups.length > 0 && days >= 1 && !d.shares.some((s) => s.listingId === l.id && s.sharedAt >= weekAgo)) {
         tips.push({ text: "Сүүлийн 7 хоногт группт хуваалцаагүй байна.", action: "Хуваалцах", href: share });
       } else if (days >= 7 && opens.week === 0 && d.countingSince && d.countingSince < weekAgo) {
         tips.push({ text: "Энэ 7 хоногт холбоосыг хэн ч нээгээгүй. Дахин хуваалцаарай.", action: "Хуваалцах", href: share });
