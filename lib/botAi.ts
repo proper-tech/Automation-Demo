@@ -1,8 +1,10 @@
-// AI replies for the Messenger chatbot: Gemini, Claude or ChatGPT.
-// A Page uses either the app's own key (paid with the agent's monthly credits) or a key the agent
-// brought (lib/aiKeys.ts, no credits). lib/ai.ts is the separate, listing-description feature.
+// Every AI call in the app goes through here: Gemini, Claude or ChatGPT. Used by the Messenger chatbot
+// and by the listing texts (lib/ai.ts).
+// The choice is made once, on the chatbot page: the app's own key (paid with the agent's monthly credits)
+// or a key the agent brought (lib/aiKeys.ts, no credits).
 import { getKey } from "./aiKeys";
 import { BotConfig, PROVIDERS, Provider } from "./botConfig";
+import { listPages } from "./fbPages";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 export type AiReply = { text: string; model: string; inputTokens: number; outputTokens: number; costUsd: number };
@@ -26,6 +28,9 @@ export const DEFAULT_MODEL: Record<Provider, string> = {
 // Give up on a stuck AI call well before the webhook's own 60 second limit.
 const AI_TIMEOUT_MS = 20_000;
 const MAX_TOKENS = 2048;
+// Listing texts read photos and write more, while the agent waits for up to a minute.
+const JSON_TIMEOUT_MS = 50_000;
+const JSON_MAX_TOKENS = 6000;
 
 // Rough USD per million tokens [input, output]; only used for the cost shown in the usage ledger.
 const PRICES: Record<string, [number, number]> = {
@@ -67,6 +72,21 @@ export async function resolveAi(config: BotConfig, pageAgentIds: string[]): Prom
   return { provider, apiKey: platformKey(provider), model: platformModel(provider), own: false };
 }
 
+// The AI for an agent's own work outside the chatbot: the key they connected for one of their Pages, otherwise
+// the app's. Never a colleague's key from a shared Page. Null when there is neither.
+export async function resolveAgentAi(agentId: string): Promise<AiAccess | null> {
+  const pages = await listPages(agentId);
+  const own = pages.filter((p) => p.config.aiKey === "own" && p.config.aiKeyOwner === agentId);
+  for (const { config } of own.sort((a, b) => Number(b.config.aiEnabled) - Number(a.config.aiEnabled))) {
+    const key = config.aiProvider ? await getKey(agentId, config.aiProvider) : null;
+    if (key && config.aiProvider) {
+      return { provider: config.aiProvider, apiKey: key, model: config.aiModel || DEFAULT_MODEL[config.aiProvider], own: true };
+    }
+  }
+  const provider = pickProvider("");
+  return provider && { provider, apiKey: platformKey(provider), model: platformModel(provider), own: false };
+}
+
 function cost(model: string, input: number, output: number) {
   const [inPrice, outPrice] = PRICES[model] ?? DEFAULT_PRICE;
   return Number(((input * inPrice + output * outPrice) / 1_000_000).toFixed(5));
@@ -77,12 +97,12 @@ const authHeaders = (provider: Provider, key: string): Record<string, string> =>
   : provider === "anthropic" ? { "x-api-key": key, "anthropic-version": "2023-06-01" }
   : { Authorization: `Bearer ${key}` };
 
-async function request(provider: Provider, key: string, url: string, body?: unknown) {
+async function request(provider: Provider, key: string, url: string, body?: unknown, signal = AbortSignal.timeout(AI_TIMEOUT_MS)) {
   const res = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: { "Content-Type": "application/json", ...authHeaders(provider, key) },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+    signal,
     cache: "no-store",
   });
   const data = await res.json().catch(() => ({}));
@@ -90,8 +110,14 @@ async function request(provider: Provider, key: string, url: string, body?: unkn
 }
 
 const NAMES: Record<Provider, string> = { gemini: "Gemini", anthropic: "Claude", openai: "ChatGPT" };
+// The provider said no. The message starts with its name, which the chatbot page turns into plain words.
+export class AiError extends Error {
+  constructor(message: string, readonly status: number, readonly provider: Provider) {
+    super(message);
+  }
+}
 const fail = (provider: Provider, model: string, r: { status: number; data: { error?: { message?: string } } }) =>
-  new Error(`${NAMES[provider]}${model ? ` (${model})` : ""}: [${r.status}] ${r.data?.error?.message || "алдаа"}`);
+  new AiError(`${NAMES[provider]}${model ? ` (${model})` : ""}: [${r.status}] ${r.data?.error?.message || "алдаа"}`, r.status, provider);
 
 // Chat models this key can use. Doubles as the check that a key is valid.
 export async function listModels(provider: Provider, key: string): Promise<string[]> {
@@ -140,27 +166,50 @@ function reply(model: string, text: string, input: unknown, output: unknown): Ai
   return { text: text.trim(), model, inputTokens, outputTokens, costUsd: cost(model, inputTokens, outputTokens) };
 }
 
-async function gemini(ai: AiAccess, system: string, turns: ChatTurn[]): Promise<AiReply> {
+// For the listing texts: photos (base64 JPEG) that go with the last turn, and the JSON shape to answer in.
+type Extras = { images?: string[]; schema?: Record<string, unknown>; maxTokens?: number; signal?: AbortSignal };
+
+async function gemini(ai: AiAccess, system: string, turns: ChatTurn[], x: Extras = {}): Promise<AiReply> {
   const r = await request("gemini", ai.apiKey, `${GEMINI_URL}/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`, {
     system_instruction: { parts: [{ text: system }] },
-    contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })),
-    generationConfig: { maxOutputTokens: MAX_TOKENS },
-  });
+    contents: turns.map((t, i) => ({
+      role: t.role === "assistant" ? "model" : "user",
+      parts: [
+        ...(i === turns.length - 1 ? x.images ?? [] : []).map((data) => ({ inlineData: { mimeType: "image/jpeg", data } })),
+        { text: t.content },
+      ],
+    })),
+    generationConfig: {
+      maxOutputTokens: x.maxTokens ?? MAX_TOKENS,
+      ...(x.schema && { responseFormat: { text: { mimeType: "application/json", schema: x.schema } } }),
+    },
+  }, x.signal);
   // Google closes older models to new API keys (404): use the current default instead of going silent.
   if (r.status === 404 && ai.model !== DEFAULT_MODEL.gemini) {
     console.warn(`[bot] Gemini model ${ai.model} is not available, using ${DEFAULT_MODEL.gemini}`);
-    return gemini({ ...ai, model: DEFAULT_MODEL.gemini }, system, turns);
+    return gemini({ ...ai, model: DEFAULT_MODEL.gemini }, system, turns, x);
   }
   if (!r.ok) throw fail("gemini", ai.model, r);
   const parts = (r.data?.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
   const u = r.data?.usageMetadata;
-  return reply(ai.model, parts.map((p) => p.text ?? "").join(""), u?.promptTokenCount, u?.candidatesTokenCount);
+  return reply(ai.model, parts.map((p) => p.text ?? "").join(""), u?.promptTokenCount,
+    (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0)); // thinking is billed as output
 }
 
-async function anthropic(ai: AiAccess, system: string, turns: ChatTurn[]): Promise<AiReply> {
+async function anthropic(ai: AiAccess, system: string, turns: ChatTurn[], x: Extras = {}): Promise<AiReply> {
   const r = await request("anthropic", ai.apiKey, `${ANTHROPIC_URL}/v1/messages`, {
-    model: ai.model, max_tokens: MAX_TOKENS, system, messages: turns,
-  });
+    model: ai.model,
+    max_tokens: x.maxTokens ?? MAX_TOKENS,
+    system,
+    messages: turns.map((t, i) => (i < turns.length - 1 || !x.images?.length ? t : {
+      role: t.role,
+      content: [
+        ...x.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } })),
+        { type: "text", text: t.content },
+      ],
+    })),
+    ...(x.schema && { output_config: { format: { type: "json_schema", schema: x.schema } } }),
+  }, x.signal);
   if (!r.ok) throw fail("anthropic", ai.model, r);
   const text = ((r.data?.content ?? []) as { type?: string; text?: string }[])
     .map((b) => (b.type === "text" ? b.text ?? "" : ""))
@@ -168,23 +217,47 @@ async function anthropic(ai: AiAccess, system: string, turns: ChatTurn[]): Promi
   return reply(String(r.data?.model || ai.model), text, r.data?.usage?.input_tokens, r.data?.usage?.output_tokens);
 }
 
-async function openai(ai: AiAccess, system: string, turns: ChatTurn[]): Promise<AiReply> {
+async function openai(ai: AiAccess, system: string, turns: ChatTurn[], x: Extras = {}): Promise<AiReply> {
   const body = {
     model: ai.model,
-    messages: [{ role: "system", content: system }, ...turns],
-    max_completion_tokens: MAX_TOKENS * 2, // reasoning models spend part of this on thinking
+    messages: [{ role: "system", content: system }, ...turns.map((t, i) => (i < turns.length - 1 || !x.images?.length ? t : {
+      role: t.role,
+      content: [
+        ...x.images.map((data) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${data}` } })),
+        { type: "text", text: t.content },
+      ],
+    }))],
+    max_completion_tokens: x.maxTokens ?? MAX_TOKENS * 2, // reasoning models spend part of this on thinking
+    ...(x.schema && { response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: x.schema } } }),
   };
   const url = `${OPENAI_URL}/v1/chat/completions`;
-  let r = await request("openai", ai.apiKey, url, { ...body, reasoning_effort: "low" });
+  let r = await request("openai", ai.apiKey, url, { ...body, reasoning_effort: "low" }, x.signal);
   // Not every model takes this setting.
-  if (r.status === 400 && /reasoning/i.test(r.data?.error?.message ?? "")) r = await request("openai", ai.apiKey, url, body);
+  if (r.status === 400 && /reasoning/i.test(r.data?.error?.message ?? "")) r = await request("openai", ai.apiKey, url, body, x.signal);
   if (!r.ok) throw fail("openai", ai.model, r);
   return reply(ai.model, r.data?.choices?.[0]?.message?.content ?? "", r.data?.usage?.prompt_tokens, r.data?.usage?.completion_tokens);
 }
 
-export function generateReply(ai: AiAccess, system: string, history: ChatTurn[], text: string) {
+export function generateReply(ai: AiAccess, system: string, history: ChatTurn[], text: string, extras?: Extras) {
   const turns = normalize(history, text);
-  return ai.provider === "gemini" ? gemini(ai, system, turns)
-    : ai.provider === "anthropic" ? anthropic(ai, system, turns)
-    : openai(ai, system, turns);
+  return ai.provider === "gemini" ? gemini(ai, system, turns, extras)
+    : ai.provider === "anthropic" ? anthropic(ai, system, turns, extras)
+    : openai(ai, system, turns, extras);
+}
+
+// One question answered as JSON in the given shape. Agents can pick any model, and some don't take a schema
+// or photos: then it is asked again without them. The shape is also in the instructions, so it still answers in JSON.
+export async function generateJson(ai: AiAccess, system: string, schema: Record<string, unknown>, text: string, images: string[] = []) {
+  const instructions = `${system}\n\nAnswer with one JSON object and nothing else, matching this JSON Schema:\n${JSON.stringify(schema)}`;
+  const base: Extras = { maxTokens: JSON_MAX_TOKENS, signal: AbortSignal.timeout(JSON_TIMEOUT_MS) };
+  const tries: Extras[] = [{ ...base, images, schema }, { ...base, images }, ...(images.length ? [base] : [])];
+  for (let i = 0; ; i++) {
+    try {
+      return await generateReply(ai, instructions, [], text, tries[i]);
+    } catch (e) {
+      const tryLess = e instanceof AiError && e.status === 400 && !/api.?key/i.test(e.message) && i < tries.length - 1;
+      if (!tryLess) throw e;
+      console.warn(`[ai] ${e.message}: asking again with less`);
+    }
+  }
 }

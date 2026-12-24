@@ -1,4 +1,4 @@
-import { AiNotConfiguredError, explainComparison } from "@/lib/ai";
+import { AiSetupError, explainComparison } from "@/lib/ai";
 import { addComparable, ComparableError, deleteComparable, listComparables, locateComparable } from "@/lib/comparables";
 import { compare, hasResult } from "@/lib/comparison";
 import { districtPrices } from "@/lib/districtPrices";
@@ -77,7 +77,7 @@ export async function PUT(_req: Request, ctx: Ctx) {
     return Response.json(await explainComparison(o.agentId, o.listing, comparison));
   } catch (e) {
     if (e instanceof NoCreditsError) return Response.json({ error: e.message }, { status: 402 });
-    if (e instanceof AiNotConfiguredError) return Response.json({ error: e.message }, { status: 503 });
+    if (e instanceof AiSetupError) return Response.json({ error: e.message }, { status: 503 });
     console.error("compare failed", e);
     return Response.json({ error: "AI тайлбарлаж чадсангүй. Түр хүлээгээд дахин оролдоно уу." }, { status: 500 });
   }

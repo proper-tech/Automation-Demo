@@ -107,7 +107,8 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
   const [busy, setBusy] = useState<"" | "upload" | "enhance" | "ai" | "save">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [showMore, setShowMore] = useState(false);
-  const [aiCost, setAiCost] = useState(3);
+  const [aiCost, setAiCost] = useState<number | null>(null);
+  const [ownAi, setOwnAi] = useState(""); // the agent's own AI answers: no credits
   const restored = useRef(false);
   const speech = useSpeech((text) => setF((x) => ({ ...x, description: (x.description ? x.description + " " : "") + text })));
 
@@ -140,7 +141,10 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
   useEffect(() => {
     fetch("/api/usage")
       .then((r) => r.json())
-      .then((u) => setAiCost(u.prices?.describe ?? 3))
+      .then((u) => {
+        setAiCost(u.prices?.describe ?? null);
+        setOwnAi(u.ownAi ?? "");
+      })
       .catch(() => undefined);
   }, []);
 
@@ -242,7 +246,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
         ok: true,
         text: data.cacheHit
           ? "Тайлбар бэлэн боллоо (өмнө бичсэнийг дахин ашигласан тул кредит зарцуулаагүй). Доор уншаад засах боломжтой."
-          : `Тайлбар бэлэн боллоо (${data.credits} кредит). Доор уншаад хүссэнээрээ засаарай.`,
+          : `Тайлбар бэлэн боллоо${data.ownKey ? "" : ` (${data.credits} кредит)`}. Доор уншаад хүссэнээрээ засаарай.`,
       });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -544,7 +548,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
             <button className="big primary" disabled={!!busy} onClick={aiWrite}>
               {busy === "ai" ? "AI бичиж байна… (10–20 секунд)" : "AI-аар тайлбар бичүүлэх"}
             </button>
-            <span className="cost">≈{aiCost} кредит</span>
+            {ownAi ? <span className="cost">Таны {ownAi}</span> : aiCost !== null && <span className="cost">≈{aiCost} кредит</span>}
           </div>
 
           <label className="field">

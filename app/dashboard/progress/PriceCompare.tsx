@@ -199,7 +199,7 @@ export default function PriceCompare({ initial }: { initial: Comparison }) {
           </div>
         ) : (
           <button type="button" className="btn-sm" disabled={busy !== ""} onClick={explain}>
-            <Icon name="spark" /> {busy === "ai" ? "AI бодож байна…" : "AI-аар тайлбарлуулах (≈2 кредит)"}
+            <Icon name="spark" /> {busy === "ai" ? "AI бодож байна…" : "AI-аар тайлбарлуулах"}
           </button>
         )
       )}

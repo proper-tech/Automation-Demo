@@ -1,4 +1,4 @@
-import { AiNotConfiguredError, existingUploads, writeDescription } from "@/lib/ai";
+import { AiSetupError, existingUploads, writeDescription } from "@/lib/ai";
 import { sanitize } from "@/lib/listings";
 import { requireAgent } from "@/lib/session";
 import { NoCreditsError } from "@/lib/usage";
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     return Response.json(await writeDescription(agent.id, listing, images, listingId));
   } catch (e) {
     if (e instanceof NoCreditsError) return Response.json({ error: e.message }, { status: 402 });
-    if (e instanceof AiNotConfiguredError) return Response.json({ error: e.message }, { status: 503 });
+    if (e instanceof AiSetupError) return Response.json({ error: e.message }, { status: 503 });
     console.error("describe failed", e);
     return Response.json({ error: "AI тайлбар бичиж чадсангүй. Түр хүлээгээд дахин оролдоно уу." }, { status: 500 });
   }

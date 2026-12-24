@@ -1,8 +1,10 @@
-// "Write the description for me": Claude reads the listing facts (and a few photos)
+// "Write the description for me": the AI reads the listing facts (and a few photos)
 // and writes a Mongolian title, description and feature list.
-// "Explain the price": Claude puts a calculated price comparison into words. All calls are metered.
-import Anthropic, { CredentialsError } from "@anthropic-ai/sdk";
+// "Explain the price": the AI puts a calculated price comparison into words.
+// Which AI: the one the agent chose for the chatbot (lib/botAi.ts). Calls through the app's own key are metered.
 import sharp from "sharp";
+import { type AiAccess, AiError, generateJson, resolveAgentAi } from "./botAi";
+import { PROVIDERS } from "./botConfig";
 import { type Comparison, diffText } from "./comparison";
 import { moneyShort } from "./format";
 import { type Listing, type ListingInput } from "./listings";
@@ -10,20 +12,25 @@ import { existingNames, isUploadName, readUpload } from "./uploads";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL } from "./postText";
 import { assertCredits, cacheGet, cacheKey, cacheSet, creditsFor, type Feature, recordUsage } from "./usage";
 
-export const TEXT_MODEL = process.env.AI_TEXT_MODEL || "claude-opus-5-5";
 const MAX_PHOTOS = 3;
-// Rough upper estimate used for the pre-check and the label on the button.
-export const DESCRIBE_ESTIMATE = 3;
-export const COMPARE_ESTIMATE = 2;
+// Credits checked before a call and shown on the button. The ledger gets the real cost.
+export const DESCRIBE_ESTIMATE = 1;
+export const COMPARE_ESTIMATE = 1;
 
-// USD per million tokens [input, output].
-const PRICES: Record<string, [number, number]> = {
-  "claude-opus-5-5": [4, 20],
-  "claude-sonnet-5-5": [2, 10],
-  "claude-haiku-5-5": [0.1, 0.5],
-};
+// The AI can't answer for a reason the agent or the admin can fix. The message says what to do.
+export class AiSetupError extends Error {}
 
-export class AiNotConfiguredError extends Error {}
+function plainError(e: unknown, ai: AiAccess): unknown {
+  if (e instanceof Error && e.name === "TimeoutError") return new AiSetupError("AI хугацаандаа хариулсангүй. Дахин оролдоно уу.");
+  if (!(e instanceof AiError)) return e;
+  console.error("[ai]", e.message);
+  const name = PROVIDERS.find((p) => p.id === e.provider)?.name;
+  const where = ai.own ? `Чатбот хуудсан дээр ${name}-ийн тохиргоогоо шалгана уу.` : "Админд хандана уу.";
+  if (e.status === 401 || e.status === 403 || /api.?key/i.test(e.message)) return new AiSetupError(`${name}-ийн API түлхүүр ажиллахгүй байна. ${where}`);
+  if (e.status === 404) return new AiSetupError(`${name}-ийн сонгосон загвар хаагдсан байна. ${where}`);
+  if (e.status === 402 || e.status === 429) return new AiSetupError(`${name}-ийн ашиглалтын хязгаар дууссан байна. Түр хүлээгээд дахин оролдоно уу. Давтагдвал: ${where}`);
+  return new AiSetupError(`${name} түр хариулсангүй. Дахин оролдоно уу.`);
+}
 
 export type Draft = { title: string; description: string; features: string[] };
 
@@ -62,8 +69,9 @@ function factsText(l: ListingInput) {
   return lines.filter(Boolean).join("\n");
 }
 
-async function photoBlocks(names: string[]): Promise<Anthropic.Beta.BetaImageBlockParam[]> {
-  const out: Anthropic.Beta.BetaImageBlockParam[] = [];
+// Base64 JPEGs.
+async function photoData(names: string[]): Promise<string[]> {
+  const out: string[] = [];
   for (const name of names.filter(isUploadName).slice(0, MAX_PHOTOS)) {
     try {
       // Small JPEGs keep image tokens (and cost) low; 768px is plenty to see a room.
@@ -74,7 +82,7 @@ async function photoBlocks(names: string[]): Promise<Anthropic.Beta.BetaImageBlo
         .resize({ width: 768, height: 768, fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 75 })
         .toBuffer();
-      out.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: buf.toString("base64") } });
+      out.push(buf.toString("base64"));
     } catch {
       /* skip unreadable photo */
     }
@@ -82,8 +90,19 @@ async function photoBlocks(names: string[]): Promise<Anthropic.Beta.BetaImageBlo
   return out;
 }
 
-// One metered call that answers with JSON: served from the cache when nothing changed,
-// checked against the agent's credits before it runs, and written to the ledger after.
+// Models sometimes wrap the object in a code block or add a sentence around it.
+function parseJson<T>(text: string): T {
+  const from = text.indexOf("{");
+  const to = text.lastIndexOf("}");
+  try {
+    return JSON.parse(text.slice(from, to + 1)) as T;
+  } catch {
+    throw new AiSetupError("AI-ийн хариу дутуу ирлээ. Дахин оролдоно уу.");
+  }
+}
+
+// One call that answers with JSON: served from the cache when nothing changed, checked against the agent's
+// credits before it runs, and written to the ledger after. The agent's own key costs no credits.
 async function askJson<T>(job: {
   agentId: string;
   listingId: string | null;
@@ -92,77 +111,54 @@ async function askJson<T>(job: {
   cacheParts: unknown[];
   system: string;
   schema: Record<string, unknown>;
-  content: () => Promise<Anthropic.Beta.BetaContentBlockParam[]>;
+  text: string;
+  photos?: string[];
   clean: (raw: T) => T;
 }) {
   const { agentId, listingId, feature } = job;
-  const key = cacheKey(job.cacheParts);
+  const ai = await resolveAgentAi(agentId);
+  if (!ai) throw new AiSetupError("AI тохируулаагүй байна. Чатбот хуудсанд өөрийн AI түлхүүрээ холбох эсвэл админд хандана уу.");
+  const key = cacheKey([...job.cacheParts, ai.provider, ai.model]);
   const cached = await cacheGet<T>(key);
   if (cached) {
     await recordUsage({
-      agentId, feature, model: TEXT_MODEL, inputTokens: 0, outputTokens: 0, costUsd: 0, credits: 0, cacheHit: true, listingId,
+      agentId, feature, model: ai.model, inputTokens: 0, outputTokens: 0, costUsd: 0, credits: 0, cacheHit: true, listingId,
     });
-    return { result: cached, credits: 0, cacheHit: true };
+    return { result: cached, credits: 0, cacheHit: true, ownKey: ai.own };
   }
 
-  await assertCredits(agentId, job.estimate);
+  if (!ai.own) await assertCredits(agentId, job.estimate);
 
-  const client = new Anthropic();
-  let response: Anthropic.Beta.BetaMessage;
-  try {
-    response = await client.beta.messages.create({
-      model: TEXT_MODEL,
-      max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: job.schema } },
-      system: job.system,
-      messages: [{ role: "user", content: await job.content() }],
-    });
-  } catch (e) {
-    if (e instanceof CredentialsError || e instanceof Anthropic.AuthenticationError) {
-      throw new AiNotConfiguredError("AI холбогдоогүй байна. Админ ANTHROPIC_API_KEY тохируулах шаардлагатай.");
-    }
-    throw e;
-  }
-
-  const [inPrice, outPrice] = PRICES[response.model] ?? PRICES[TEXT_MODEL] ?? PRICES["claude-opus-5-5"];
-  const u = response.usage;
-  const inputTokens = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
-  const costUsd = (inputTokens * inPrice + u.output_tokens * outPrice) / 1_000_000;
-  const credits = creditsFor(costUsd);
-  await recordUsage({
-    agentId, feature, model: response.model, inputTokens, outputTokens: u.output_tokens,
-    costUsd: Number(costUsd.toFixed(5)), credits, cacheHit: false, listingId,
+  const answer = await generateJson(ai, job.system, job.schema, job.text, await photoData(job.photos ?? [])).catch((e) => {
+    throw plainError(e, ai);
   });
-
-  if (response.stop_reason === "refusal") throw new Error("AI энэ хүсэлтийг биелүүлсэнгүй. Мэдээллээ шалгаад дахин оролдоно уу.");
-  if (response.stop_reason === "max_tokens") throw new Error("AI-ийн хариу дутуу ирлээ. Дахин оролдоно уу.");
-  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  const result = job.clean(JSON.parse(text) as T);
+  const credits = ai.own ? 0 : Math.max(1, creditsFor(answer.costUsd));
+  await recordUsage({
+    agentId, feature, model: answer.model, inputTokens: answer.inputTokens, outputTokens: answer.outputTokens,
+    costUsd: ai.own ? 0 : answer.costUsd, credits, cacheHit: false, listingId,
+  });
+  const result = job.clean(parseJson<T>(answer.text));
   await cacheSet(key, result);
-  return { result, credits, cacheHit: false };
+  return { result, credits, cacheHit: false, ownKey: ai.own };
 }
 
 export async function writeDescription(agentId: string, listing: ListingInput, images: string[], listingId: string | null) {
   const facts = factsText(listing);
   const photos = images.filter(isUploadName).slice(0, MAX_PHOTOS);
-  const { result: draft, credits, cacheHit } = await askJson<Draft>({
+  const { result: draft, ...rest } = await askJson<Draft>({
     agentId, listingId, feature: "describe", estimate: DESCRIBE_ESTIMATE,
-    cacheParts: ["describe-v1", TEXT_MODEL, facts, photos],
+    cacheParts: ["describe-v2", facts, photos],
     system: SYSTEM,
     schema: SCHEMA,
-    content: async () => [
-      ...(await photoBlocks(photos)),
-      { type: "text", text: `Listing facts from the agent:\n${facts || "(no facts yet)"}` },
-    ],
+    text: `Listing facts from the agent:\n${facts || "(no facts yet)"}`,
+    photos,
     clean: (raw) => ({
       title: String(raw.title || "").slice(0, 150),
       description: String(raw.description || "").slice(0, 5000),
       features: (Array.isArray(raw.features) ? raw.features : []).map((f) => String(f).slice(0, 60)).slice(0, 12),
     }),
   });
-  return { draft, credits, cacheHit };
+  return { draft, ...rest };
 }
 
 // ---- Price comparison in words ---------------------------------------------------
@@ -213,18 +209,18 @@ function comparisonText(c: Comparison) {
 
 export async function explainComparison(agentId: string, listing: Listing, comparison: Comparison) {
   const facts = `${factsText(listing)}\nЗургийн тоо: ${listing.images.length}\n\nХарьцуулалт:\n${comparisonText(comparison)}`;
-  const { result, credits, cacheHit } = await askJson<Explanation>({
+  const { result: explanation, ...rest } = await askJson<Explanation>({
     agentId, listingId: listing.id, feature: "compare", estimate: COMPARE_ESTIMATE,
-    cacheParts: ["compare-v1", TEXT_MODEL, facts],
+    cacheParts: ["compare-v2", facts],
     system: COMPARE_SYSTEM,
     schema: COMPARE_SCHEMA,
-    content: async () => [{ type: "text", text: `Facts:\n${facts}` }],
+    text: `Facts:\n${facts}`,
     clean: (raw) => ({
       summary: onlyKnownNumbers(String(raw.summary || ""), facts).slice(0, 600),
       advice: onlyKnownNumbers(String(raw.advice || ""), facts).slice(0, 600),
     }),
   });
-  return { explanation: result, credits, cacheHit };
+  return { explanation, ...rest };
 }
 
 // Photos named by the client must exist in our uploads.

@@ -106,6 +106,7 @@ export function AiSetup({
           );
         })}
       </div>
+      <p className="muted small">Хадгалсны дараа зарын тайлбар бичүүлэх, үнийн харьцуулалтыг тайлбарлуулахад ч энэ AI ажиллана.</p>
 
       {provider && (!saved || editing) && (
         <div className="ai-key">

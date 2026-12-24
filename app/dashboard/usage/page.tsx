@@ -20,6 +20,7 @@ type Usage = {
     cacheHit: boolean;
   }[];
   prices: Record<string, number>;
+  ownAi: string | null;
 };
 
 const LABEL: Record<string, string> = {
@@ -55,6 +56,7 @@ export default function UsagePage() {
           AI ашигладаг үйлдэл бүр бага хэмжээний кредит зарцуулна. Сар бүрийн 1-нд кредит шинэчлэгдэнэ. Зураг
           гэрэлтүүлэх, дуугаар бичих нь үнэгүй.
         </p>
+        {u.ownAi && <p className="note">Та өөрийн {u.ownAi} түлхүүрээ холбосон тул AI ашиглахад кредит хасагдахгүй. Төлбөрийг {u.ownAi} талд шууд төлнө.</p>}
         </div>
       </header>
 

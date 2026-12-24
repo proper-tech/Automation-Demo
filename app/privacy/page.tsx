@@ -83,7 +83,8 @@ export default function PrivacyPage() {
             <li>
               <strong>Google (Gemini), OpenAI (ChatGPT) эсвэл Anthropic (Claude):</strong> AI чатбот асаалттай үед агентын сонгосон нэг үйлчилгээ рүү хэрэглэгчийн мессеж, сүүлийн
               24 цагийн хэдэн мессеж, агентын бичсэн мэдээллийг хариулт бэлдүүлэхээр илгээнэ. Хүний нэр, Facebook ID-г
-              илгээхгүй. AI-аар зарын тайлбар бичүүлэхэд зарын мэдээлэл, зургийг илгээнэ.
+              илгээхгүй. AI-аар зарын тайлбар бичүүлэх, үнийн харьцуулалтыг тайлбарлуулахад мөн тэр үйлчилгээ рүү зарын
+              мэдээлэл, зургийг илгээнэ.
             </li>
             <li><strong>Vercel, Neon:</strong> апп-ыг байршуулах, өгөгдлийн санг хадгалах.</li>
             <li><strong>OpenFreeMap:</strong> «Зарын явц» хуудсанд газрын зураг харуулах. Хөтөч тань зургийг шууд татдаг тул IP хаяг, харж буй газрын хэсэг дамжина.</li>
@@ -190,7 +191,7 @@ export default function PrivacyPage() {
               service the agent chose the
               person’s message, a few messages from the last 24 hours and the agent’s own business information to
               prepare a reply. We do not send the person’s name or Facebook ID. When an agent asks AI to write a listing
-              description, we send the listing details and photos.
+              description or explain a price comparison, we send that same service the listing details and photos.
             </li>
             <li><strong>Vercel and Neon:</strong> to host the app and its database.</li>
             <li><strong>OpenFreeMap:</strong> to show the map on the agent’s listing progress page. The browser loads it directly, so the IP address and the area viewed reach that service.</li>

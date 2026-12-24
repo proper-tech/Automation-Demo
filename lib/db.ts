@@ -13,6 +13,8 @@ export type Db = {
   query: Query;
   // Runs fn inside one transaction; use the query function it is given.
   tx<T>(fn: (q: Query) => Promise<T>): Promise<T>;
+  // Runs several statements at once, without parameters.
+  exec(sql: string): Promise<unknown>;
 };
 
 // Every server start runs this. The lock makes instances that start together take turns.
@@ -351,9 +353,8 @@ async function importOldFiles(db: Db) {
   console.log(`[db] imported old data/ files: ${collections} collections, ${pages} Facebook pages, ${photos} photos`);
 }
 
-async function create(): Promise<Db> {
+async function connect(): Promise<Db> {
   const url = process.env.DATABASE_URL?.trim();
-  let db: Db;
   if (url) {
     const postgres = (await import("postgres")).default;
     // prepare:false keeps this compatible with connection poolers (Neon, Supabase, PgBouncer).
@@ -361,8 +362,9 @@ async function create(): Promise<Db> {
     // SSL on from the URL's sslmode, so set it explicitly when the URL asks for it.
     const wantSsl = /[?&]sslmode=(require|prefer|verify-ca|verify-full)/.test(url) || /\.neon\.tech|\.supabase\./.test(url);
     const sql = postgres(url, { max: 5, prepare: false, onnotice: () => {}, ...(wantSsl ? { ssl: "require" as const } : {}) });
-    db = {
+    return {
       kind: "postgres",
+      exec: (text) => sql.unsafe(text),
       query: async (text, params = []) => (await sql.unsafe(text, params as never[])) as unknown as Row[],
       tx: async <T>(fn: (q: Query) => Promise<T>): Promise<T> => {
         const result = await sql.begin((t) =>
@@ -371,7 +373,6 @@ async function create(): Promise<Db> {
         return result as unknown as T;
       },
     };
-    await sql.unsafe(SCHEMA);
   } else {
     if (process.env.VERCEL) {
       throw new Error("DATABASE_URL тохируулаагүй байна. Байршуулсан апп-д Postgres заавал хэрэгтэй.");
@@ -380,8 +381,9 @@ async function create(): Promise<Db> {
     const dir = process.env.PGLITE_DIR || path.join(DATA_DIR, "pglite");
     await fs.mkdir(dir, { recursive: true });
     const pg = new PGlite(dir);
-    db = {
+    return {
       kind: "pglite",
+      exec: (text) => pg.exec(text),
       query: async (text, params = []) => (await pg.query(text, params as never[])).rows as Row[],
       tx: async <T>(fn: (q: Query) => Promise<T>): Promise<T> => {
         const result = await pg.transaction((t) =>
@@ -390,8 +392,12 @@ async function create(): Promise<Db> {
         return result as unknown as T;
       },
     };
-    await pg.exec(SCHEMA);
   }
+}
+
+// Creates missing tables and moves older data into them. Safe to run again.
+async function prepare(db: Db) {
+  await db.exec(SCHEMA);
   await importOldFiles(db);
   await moveCollections(db);
   // When link opens began to be counted: kept from the earlier storage, otherwise now.
@@ -408,16 +414,21 @@ async function create(): Promise<Db> {
 }
 
 // One connection pool per server process (survives hot reloads in development).
-const holder = globalThis as unknown as { __agentProTables?: Promise<Db> };
+// The tables are prepared again when SCHEMA changes: after a git pull, a running "npm run dev" keeps its
+// connection but needs the new tables.
+const holder = globalThis as unknown as { __agentProDbState?: { conn: Promise<Db>; schema?: string; ready?: Promise<Db> } };
 
-export function getDb() {
-  if (!holder.__agentProTables) {
-    holder.__agentProTables = create().catch((err) => {
-      holder.__agentProTables = undefined;
+export function getDb(): Promise<Db> {
+  const state = (holder.__agentProDbState ??= { conn: connect() });
+  if (!state.ready || state.schema !== SCHEMA) {
+    state.schema = SCHEMA;
+    const ready: Promise<Db> = state.conn.then(prepare).catch((err) => {
+      if (holder.__agentProDbState?.ready === ready) holder.__agentProDbState = undefined; // try again on the next request
       throw err;
     });
+    state.ready = ready;
   }
-  return holder.__agentProTables;
+  return state.ready;
 }
 
 export async function query(text: string, params: unknown[] = []) {
