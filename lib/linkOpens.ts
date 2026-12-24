@@ -31,8 +31,8 @@ export async function opensFor(listingIds: string[]): Promise<Record<string, Ope
 
 // The day counting began on this database (set in lib/db.ts). Opens before it were never recorded.
 export async function countingSince(): Promise<string | null> {
-  const rows = await query(`SELECT data #>> '{}' AS at FROM collections WHERE name = '_link_opens_since'`);
-  return rows[0]?.at ?? null;
+  const rows = await query(`SELECT applied_at FROM migrations WHERE name = 'link_opens_since'`);
+  return rows[0] ? new Date(rows[0].applied_at).toISOString() : null;
 }
 
 export async function deleteOpens(listingIds: string[]) {

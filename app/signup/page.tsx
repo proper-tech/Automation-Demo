@@ -10,7 +10,7 @@ import { AuthShell } from "../login/AuthShell";
 // The address can hold a one-time invite, so it must not reach other sites as a referrer.
 export const metadata: Metadata = { referrer: "no-referrer" };
 
-// Accounts are for agents who paid: without a valid invite this page only says how to reach us.
+// Opens only from an invite link made on the "Агентууд" page. Nobody can sign up on their own.
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ invite?: string | string[] }> }) {
   if (await currentAgent()) redirect("/dashboard");
   const { invite } = await searchParams;
@@ -30,13 +30,10 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
       </AuthShell>
     );
   }
+  if (!invite) redirect("/login");
   return (
-    <AuthShell title="Бүртгүүлэх">
-      {invite ? (
-        <p className="note err-note">Энэ урилгын хугацаа дууссан эсвэл аль хэдийн ашигласан байна. Бидэнтэй холбогдож шинийг аваарай.</p>
-      ) : (
-        <p className="auth-lead">Бидэнтэй холбогдоорой. Төлбөрөө төлсний дараа бүртгүүлэх холбоосыг тань илгээнэ.</p>
-      )}
+    <AuthShell title="Урилга хүчингүй">
+      <p className="note err-note">Энэ урилгын хугацаа дууссан эсвэл аль хэдийн ашигласан байна. Бидэнтэй холбогдож шинийг аваарай.</p>
       <ContactUs />
       <nav className="auth-links">
         <Link href="/login">Нэвтрэх хуудас руу буцах</Link>

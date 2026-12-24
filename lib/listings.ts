@@ -1,11 +1,11 @@
 // Listing store for the agent dashboard.
-// Listings are the "listings.json" collection in the database (lib/store.ts); photos are in lib/uploads.ts.
+// Listings are in the "listings" table (lib/db.ts); photos are in lib/uploads.ts.
 import crypto from "crypto";
-import { deleteComparablesOf } from "./comparables";
 import { type Point, pointOrNull } from "./geo";
 import { LIMITS } from "./limits";
+import { insert, patch as patchRow, query, type Row, toObject, tx } from "./db";
+import { num, pick, str } from "./input";
 import { deleteOpens } from "./linkOpens";
-import { readJson, update } from "./store";
 import { deleteUploads, MAX_IMAGES } from "./uploads";
 import { normalizePagePost } from "./sharing";
 
@@ -27,7 +27,7 @@ export type Listing = {
   currency: string;
   district: string;
   address: string;
-  // Point on the map, set by the agent. Older rows lack it.
+  // Point on the map, set by the agent.
   location?: Point | null;
   areaSqm: number | null;
   rooms: number | null;
@@ -42,7 +42,7 @@ export type Listing = {
   status: Status;
   postedAt: string | null;
   // Link to this listing's post on the office Facebook Page. Agents share it into their groups.
-  // Set by the posting automation ("pagePostUrl" or "pagePostId"), or pasted once by the agent. Older rows lack it.
+  // Set by the posting automation ("pagePostUrl" or "pagePostId"), or pasted once by the agent.
   pagePostUrl?: string;
   // Filled in when the deal closes.
   soldPrice: number | null;
@@ -54,21 +54,10 @@ export type Listing = {
 
 export type ListingInput = Partial<Omit<Listing, "id" | "ownerId" | "createdAt" | "updatedAt" | "soldAt">>;
 
-const LISTINGS = "listings.json";
-
 export { checkImages, contentType, isUploadName, MAX_IMAGE_BYTES, MAX_IMAGES, saveImages } from "./uploads";
 
-const readAll = () => readJson<Listing[]>(LISTINGS, []);
-
-const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-function num(v: unknown): number | null {
-  if (v === null || v === undefined || v === "") return null;
-  const n = Number(String(v).replace(/[\s,']/g, ""));
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-function pick<T extends readonly string[]>(v: unknown, options: T, fallback: T[number]): T[number] {
-  return options.includes(v as string) ? (v as T[number]) : fallback;
-}
+// Listings from before accounts existed have no owner yet.
+const fromRow = (r: Row): Listing => ({ ...toObject<Listing>(r), ownerId: r.owner_id ?? "" });
 
 // Clean up untrusted input. Only keys present in `input` are returned, so this works for patches too.
 export function sanitize(input: Record<string, unknown>): ListingInput {
@@ -107,25 +96,26 @@ export function sanitize(input: Record<string, unknown>): ListingInput {
 
 // ownerId: one agent's listings; omit only for the Facebook automation, which sees all agents.
 export async function listListings(filter: { ownerId?: string; status?: string; q?: string } = {}) {
-  let list = await readAll();
-  if (filter.ownerId) list = list.filter((l) => l.ownerId === filter.ownerId);
-  if (filter.status && (STATUSES as readonly string[]).includes(filter.status)) {
-    list = list.filter((l) => l.status === filter.status);
-  }
+  const status = (STATUSES as readonly string[]).includes(filter.status ?? "") ? filter.status : null;
+  let list = (await query(
+    `SELECT * FROM listings WHERE ($1::text IS NULL OR owner_id = $1) AND ($2::text IS NULL OR status = $2) ORDER BY updated_at DESC, id`,
+    [filter.ownerId || null, status],
+  )).map(fromRow);
   const q = filter.q?.trim().toLowerCase();
   if (q) {
     list = list.filter((l) =>
       [l.title, l.district, l.address, l.description, l.agentName].some((s) => s.toLowerCase().includes(q)),
     );
   }
-  return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return list;
 }
 
 export async function getListing(id: string) {
-  return (await readAll()).find((l) => l.id === id) ?? null;
+  const rows = await query(`SELECT * FROM listings WHERE id = $1`, [id]);
+  return rows[0] ? fromRow(rows[0]) : null;
 }
 
-export function createListing(ownerId: string, input: ListingInput, images: string[]) {
+export async function createListing(ownerId: string, input: ListingInput, images: string[]) {
   const now = new Date().toISOString();
   const listing: Listing = {
     id: crypto.randomUUID(),
@@ -156,53 +146,36 @@ export function createListing(ownerId: string, input: ListingInput, images: stri
     createdAt: now,
     updatedAt: now,
   };
-  return update<Listing, Listing>(LISTINGS, (list) => {
-    list.push(listing);
-    return listing;
-  });
+  return fromRow((await insert(query, "listings", listing))!);
 }
 
 export async function updateListing(id: string, patch: ListingInput, images?: string[]) {
-  const result = await update<Listing, { next: Listing; removed: string[] } | null>(LISTINGS, (list) => {
-    const i = list.findIndex((l) => l.id === id);
-    if (i < 0) return null;
-    const prev = list[i];
-    const next: Listing = { ...prev, ...patch, updatedAt: new Date().toISOString() };
+  const result = await tx(async (q) => {
+    const rows = await q(`SELECT * FROM listings WHERE id = $1 FOR UPDATE`, [id]);
+    if (!rows[0]) return null;
+    const prev = fromRow(rows[0]);
+    const next: Partial<Listing> & { updatedAt: string } = { ...patch, updatedAt: new Date().toISOString() };
     if (images) next.images = images.slice(0, MAX_IMAGES);
     if (patch.status === "posted" && prev.status !== "posted") next.postedAt = next.updatedAt;
     if (patch.status === "sold" && prev.status !== "sold") next.soldAt = next.updatedAt;
     if (patch.status && patch.status !== "sold") next.soldAt = null;
-    list[i] = next;
-    return { next, removed: prev.images.filter((f) => !next.images.includes(f)) };
+    const saved = fromRow((await patchRow(q, "listings", { id }, next))!);
+    return { saved, removed: prev.images.filter((f) => !saved.images.includes(f)) };
   });
   if (!result) return null;
   await deleteUploads(result.removed);
-  return result.next;
+  return result.saved;
 }
 
 export async function deleteListing(id: string) {
-  const images = await update<Listing, string[] | null>(LISTINGS, (list) => {
-    const i = list.findIndex((l) => l.id === id);
-    if (i < 0) return null;
-    return list.splice(i, 1)[0].images;
-  });
-  if (!images) return false;
-  await deleteUploads(images);
+  const rows = await query(`DELETE FROM listings WHERE id = $1 RETURNING *`, [id]); // its nearby prices go with it
+  if (!rows[0]) return false;
+  await deleteUploads(fromRow(rows[0]).images);
   await deleteOpens([id]);
-  await deleteComparablesOf(id);
   return true;
 }
 
 // Listings made before accounts existed belong to the first agent who signs up.
-export function claimUnowned(ownerId: string) {
-  return update<Listing, void>(LISTINGS, (list) => {
-    for (const l of list) {
-      if (!l.ownerId) {
-        l.ownerId = ownerId;
-        l.soldPrice ??= null;
-        l.commissionPct ??= null;
-        l.soldAt ??= null;
-      }
-    }
-  });
+export async function claimUnowned(ownerId: string) {
+  await query(`UPDATE listings SET owner_id = $1 WHERE owner_id IS NULL`, [ownerId]);
 }

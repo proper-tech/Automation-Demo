@@ -9,6 +9,7 @@ import { useAgent } from "../AgentContext";
 import { useSpeech } from "./useSpeech";
 import { LIMITS } from "@/lib/limits";
 import { Icon } from "../Icon";
+import { Select } from "../../components/Select";
 import { AnimatePresence, motion } from "motion/react";
 
 const MAX_IMAGES = 10;
@@ -145,7 +146,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
 
   const set =
     (k: keyof Form) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setF((x) => ({ ...x, [k]: e.target.value }));
   const pick = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const toggleFeature = (feat: string) =>
@@ -448,10 +449,13 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
               maxLength={LIMITS.price}
               placeholder="Жишээ: 350000000"
             />
-            <select value={f.currency} onChange={set("currency")} className="bigin cur">
-              <option value="MNT">₮ төгрөг</option>
-              <option value="USD">$ доллар</option>
-            </select>
+            <Select
+              className="bigin cur"
+              aria-label="Валют"
+              value={f.currency}
+              onChange={(v) => pick("currency", v)}
+              options={[{ value: "MNT", label: "₮ төгрөг" }, { value: "USD", label: "$ доллар" }]}
+            />
           </div>
           {priceInWords(f.price, f.currency) && (
             <p className="readback">

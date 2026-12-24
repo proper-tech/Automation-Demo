@@ -13,7 +13,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <AuthForm mode="login" />
       <nav className="auth-links">
         <Link href="/forgot">Нууц үгээ мартсан уу?</Link>
-        <Link href="/signup">Шинээр бүртгүүлэх</Link>
       </nav>
     </AuthShell>
   );

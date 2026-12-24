@@ -3,13 +3,18 @@
 import crypto from "crypto";
 import { promisify } from "util";
 import { cookies } from "next/headers";
-import { readJson, str, update } from "./store";
+import { insert, patch, query, toObject, tx } from "./db";
+import { str } from "./input";
 import { LIMITS } from "./limits";
 
 const scrypt = promisify(crypto.scrypt) as (pw: string, salt: string, len: number) => Promise<Buffer>;
 
 export const SESSION_COOKIE = "agent_session";
 const SESSION_DAYS = 30;
+
+// "admin" runs the service (invites, roles, system setup); "agent" does the daily work.
+export const ROLES = ["admin", "agent"] as const;
+export type Role = (typeof ROLES)[number];
 
 export type Agent = {
   id: string;
@@ -19,13 +24,12 @@ export type Agent = {
   agency: string;
   passwordHash: string;
   createdAt: string;
+  role: Role;
 };
-export type PublicAgent = Omit<Agent, "passwordHash">;
-
-type Session = { tokenHash: string; agentId: string; expiresAt: string };
+export type PublicAgent = Omit<Agent, "passwordHash" | "role"> & { role: Role };
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
-export const publicAgent = ({ passwordHash: _pw, ...a }: Agent): PublicAgent => a;
+export const publicAgent = ({ passwordHash: _pw, ...a }: Agent): PublicAgent => ({ ...a, role: roleOf(a) });
 export const normEmail = (e: unknown) => str(e, 120).toLowerCase();
 
 export async function hashPassword(pw: string) {
@@ -43,10 +47,39 @@ async function checkPassword(pw: string, stored: string) {
 
 export class AuthError extends Error {}
 
-// The people who run Агент Про (ADMIN_EMAILS). Only they can invite agents and make password-reset links.
-export function isAdmin(agent: { email: string }) {
+// Emails in ADMIN_EMAILS are always admins, whatever is stored. That is how the first admin of an existing
+// database gets in, and it can't be undone from the app by mistake.
+export function isFixedAdmin(agent: { email: string }) {
   const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
   return admins.includes(agent.email);
+}
+
+export const roleOf = (agent: { email: string; role: Role }): Role =>
+  isFixedAdmin(agent) || agent.role === "admin" ? "admin" : "agent";
+export const isAdmin = (agent: { email: string; role: Role }) => roleOf(agent) === "admin";
+
+// Gives another account a role. Both accounts are locked while the rules are checked, so two admins
+// changing each other at the same moment can't leave the service without one.
+export function setRole(actorId: string, id: string, role: Role) {
+  return tx(async (q) => {
+    const rows = (await q(`SELECT * FROM agents WHERE id IN ($1, $2) ORDER BY id FOR UPDATE`, [actorId, id])).map((r) => toObject<Agent>(r));
+    const actor = rows.find((a) => a.id === actorId);
+    if (!actor || !isAdmin(actor)) throw new AuthError("Та админ биш байна");
+    if (id === actorId) throw new AuthError("Өөрийн эрхийг өөрчлөх боломжгүй. Өөр админаас хүснэ үү.");
+    const target = rows.find((a) => a.id === id);
+    if (!target) throw new AuthError("Агент олдсонгүй");
+    if (role === "agent" && isFixedAdmin(target)) throw new AuthError("Энэ хүний админ эрх серверийн ADMIN_EMAILS тохиргоонд бичигдсэн тул эндээс хасах боломжгүй");
+    return toObject<Agent>((await patch(q, "agents", { id }, { role }))!);
+  });
+}
+
+// Every account with its number of active listings, oldest first (for admins).
+export async function listAgents() {
+  const rows = await query(
+    `SELECT a.*, (SELECT count(*)::int FROM listings l WHERE l.owner_id = a.id AND l.status <> 'sold') AS listings
+     FROM agents a ORDER BY a.created_at, a.id`,
+  );
+  return rows.map((r) => toObject<Agent & { listings: number }>(r));
 }
 
 export function checkNewPassword(password: string) {
@@ -56,7 +89,8 @@ export function checkNewPassword(password: string) {
 
 export const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= LIMITS.email;
 
-export async function signUp(input: Record<string, unknown>) {
+// role comes from our own code, never from the form that was sent in.
+export async function signUp(input: Record<string, unknown>, role: Role = "agent") {
   const email = normEmail(input.email);
   const password = typeof input.password === "string" ? input.password : "";
   const name = str(input.name, LIMITS.agentName);
@@ -65,25 +99,23 @@ export async function signUp(input: Record<string, unknown>) {
   checkNewPassword(password);
   if (email.length > LIMITS.email) throw new AuthError(`Имэйл ${LIMITS.email} тэмдэгтээс урт байж болохгүй`);
   const passwordHash = await hashPassword(password);
-  return update<Agent, Agent>("agents.json", (rows) => {
-    if (rows.some((a) => a.email === email)) throw new AuthError("Энэ имэйлээр бүртгэл аль хэдийн байна. Нэвтэрнэ үү.");
-    const agent: Agent = {
-      id: crypto.randomUUID(),
-      name,
-      phone: str(input.phone, LIMITS.phone),
-      email,
-      agency: str(input.agency, LIMITS.agency),
-      passwordHash,
-      createdAt: new Date().toISOString(),
-    };
-    rows.push(agent);
-    return agent;
-  });
+  const row = await insert(query, "agents", {
+    id: crypto.randomUUID(),
+    name,
+    phone: str(input.phone, LIMITS.phone),
+    email,
+    agency: str(input.agency, LIMITS.agency),
+    passwordHash,
+    createdAt: new Date().toISOString(),
+    role,
+  }, "ON CONFLICT (email) DO NOTHING");
+  if (!row) throw new AuthError("Энэ имэйлээр бүртгэл аль хэдийн байна. Нэвтэрнэ үү.");
+  return toObject<Agent>(row);
 }
 
 export async function logIn(emailIn: unknown, password: unknown) {
   const email = normEmail(emailIn);
-  const agent = (await readJson<Agent[]>("agents.json", [])).find((a) => a.email === email);
+  const agent = await getAgentByEmail(email);
   if (!agent || typeof password !== "string" || !(await checkPassword(password, agent.passwordHash))) {
     throw new AuthError("Имэйл эсвэл нууц үг буруу байна");
   }
@@ -93,12 +125,8 @@ export async function logIn(emailIn: unknown, password: unknown) {
 export async function startSession(agentId: string) {
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await update<Session, void>("sessions.json", (rows) => {
-    const now = Date.now();
-    const keep = rows.filter((s) => new Date(s.expiresAt).getTime() > now);
-    rows.length = 0;
-    rows.push(...keep, { tokenHash: sha(token), agentId, expiresAt: expiresAt.toISOString() });
-  });
+  await query(`DELETE FROM sessions WHERE expires_at < now()`);
+  await insert(query, "sessions", { tokenHash: sha(token), agentId, expiresAt: expiresAt.toISOString() });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -111,25 +139,28 @@ export async function startSession(agentId: string) {
 export async function endSession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) {
-    await update<Session, void>("sessions.json", (rows) => {
-      const i = rows.findIndex((s) => s.tokenHash === sha(token));
-      if (i >= 0) rows.splice(i, 1);
-    });
-  }
+  if (token) await query(`DELETE FROM sessions WHERE token_hash = $1`, [sha(token)]);
   jar.delete(SESSION_COOKIE);
 }
 
 export async function currentAgent(): Promise<Agent | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const s = (await readJson<Session[]>("sessions.json", [])).find((x) => x.tokenHash === sha(token));
-  if (!s || new Date(s.expiresAt).getTime() < Date.now()) return null;
-  return (await readJson<Agent[]>("agents.json", [])).find((a) => a.id === s.agentId) ?? null;
+  const rows = await query(
+    `SELECT a.* FROM sessions s JOIN agents a ON a.id = s.agent_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+    [sha(token)],
+  );
+  return rows[0] ? toObject<Agent>(rows[0]) : null;
 }
 
 export async function getAgent(id: string) {
-  return (await readJson<Agent[]>("agents.json", [])).find((a) => a.id === id) ?? null;
+  const rows = await query(`SELECT * FROM agents WHERE id = $1`, [id]);
+  return rows[0] ? toObject<Agent>(rows[0]) : null;
+}
+
+export async function getAgentByEmail(email: string) {
+  const rows = await query(`SELECT * FROM agents WHERE email = $1`, [email]);
+  return rows[0] ? toObject<Agent>(rows[0]) : null;
 }
 
 export async function passwordMatches(id: string, password: unknown) {
@@ -148,15 +179,13 @@ export async function updateProfile(id: string, input: Record<string, unknown>) 
       throw new AuthError("Одоогийн нууц үг буруу байна");
     }
   }
-  return update<Agent, Agent | null>("agents.json", (rows) => {
-    const a = rows.find((x) => x.id === id);
-    if (!a) return null;
-    if ("name" in input && str(input.name, LIMITS.agentName)) a.name = str(input.name, LIMITS.agentName);
-    if ("phone" in input) a.phone = str(input.phone, LIMITS.phone);
-    if ("agency" in input) a.agency = str(input.agency, LIMITS.agency);
-    if (newHash) a.passwordHash = newHash;
-    return a;
-  });
+  const changes: Partial<Agent> = {};
+  if ("name" in input && str(input.name, LIMITS.agentName)) changes.name = str(input.name, LIMITS.agentName);
+  if ("phone" in input) changes.phone = str(input.phone, LIMITS.phone);
+  if ("agency" in input) changes.agency = str(input.agency, LIMITS.agency);
+  if (newHash) changes.passwordHash = newHash;
+  const row = await patch(query, "agents", { id }, changes);
+  return row && toObject<Agent>(row);
 }
 
 // ---- Who is calling an API route? ----------------------------------------------
@@ -181,4 +210,10 @@ export const unauthorized = () => Response.json({ error: "Нэвтэрнэ үү"
 
 export async function requireAgent(): Promise<Agent | Response> {
   return (await currentAgent()) ?? unauthorized();
+}
+
+export async function requireAdmin(): Promise<Agent | Response> {
+  const agent = await requireAgent();
+  if (agent instanceof Response || isAdmin(agent)) return agent;
+  return Response.json({ error: "Энэ үйлдэл зөвхөн админд нээлттэй" }, { status: 403 });
 }

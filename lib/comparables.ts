@@ -4,9 +4,8 @@ import crypto from "crypto";
 import { type Point, pointOrNull } from "./geo";
 import { LIMITS } from "./limits";
 import type { Listing } from "./listings";
-import { num, readJson, str, update } from "./store";
-
-const COMPARABLES = "comparables.json";
+import { insert, patch, query, type Row, toObject, tx } from "./db";
+import { num, str } from "./input";
 
 export type Comparable = {
   id: string;
@@ -16,7 +15,7 @@ export type Comparable = {
   price: number;
   areaSqm: number;
   url: string;
-  location?: Point | null; // rows from before the map lack it
+  location?: Point | null; // set by tapping the map
   // Copied from the listing: prices in another currency, or rents, cannot be compared if the listing changes later.
   currency: string;
   dealType: Listing["dealType"];
@@ -25,8 +24,10 @@ export type Comparable = {
 
 export class ComparableError extends Error {}
 
+const fromRow = (r: Row) => toObject<Comparable>(r);
+
 export async function listComparables(agentId: string) {
-  return (await readJson<Comparable[]>(COMPARABLES, [])).filter((c) => c.agentId === agentId);
+  return (await query(`SELECT * FROM comparables WHERE agent_id = $1 ORDER BY added_at, id`, [agentId])).map(fromRow);
 }
 
 function cleanUrl(v: unknown) {
@@ -41,7 +42,7 @@ function cleanUrl(v: unknown) {
   throw new ComparableError("Зарын холбоос буруу байна");
 }
 
-export function addComparable(agentId: string, listing: Listing, input: Record<string, unknown>) {
+export async function addComparable(agentId: string, listing: Listing, input: Record<string, unknown>) {
   const place = str(input.place, LIMITS.comparablePlace);
   const price = num(input.price);
   const areaSqm = num(input.areaSqm);
@@ -49,43 +50,27 @@ export function addComparable(agentId: string, listing: Listing, input: Record<s
   if (!price) throw new ComparableError("Үнийг нь бичнэ үү");
   if (!areaSqm) throw new ComparableError("Талбайг нь бичнэ үү");
   const url = cleanUrl(input.url);
-  return update<Comparable, Comparable>(COMPARABLES, (rows) => {
-    const mine = rows.filter((c) => c.agentId === agentId && c.listingId === listing.id);
-    if (url && mine.some((c) => c.url === url)) throw new ComparableError("Энэ зарыг аль хэдийн нэмсэн байна");
-    if (mine.length >= LIMITS.comparablesPerListing) {
+  return tx(async (q) => {
+    const [{ count }] = await q(`SELECT count(*)::int AS count FROM comparables WHERE agent_id = $1 AND listing_id = $2`, [agentId, listing.id]);
+    if (count >= LIMITS.comparablesPerListing) {
       throw new ComparableError(`Нэг зард хамгийн ихдээ ${LIMITS.comparablesPerListing} зар нэмнэ`);
     }
-    const c: Comparable = {
+    const row = await insert(q, "comparables", {
       id: crypto.randomUUID(), agentId, listingId: listing.id, place, price, areaSqm, url,
       currency: listing.currency, dealType: listing.dealType, addedAt: new Date().toISOString(),
-    };
-    rows.push(c);
-    return c;
+    }, "ON CONFLICT (listing_id, url) WHERE url <> '' DO NOTHING");
+    if (!row) throw new ComparableError("Энэ зарыг аль хэдийн нэмсэн байна");
+    return fromRow(row);
   });
 }
 
-export function locateComparable(agentId: string, listingId: string, id: string, location: unknown) {
+export async function locateComparable(agentId: string, listingId: string, id: string, location: unknown) {
   const point = pointOrNull(location);
   if (!point) throw new ComparableError("Газрын зураг дээр Монгол доторх цэг сонгоно уу");
-  return update<Comparable, boolean>(COMPARABLES, (rows) => {
-    const c = rows.find((x) => x.id === id && x.agentId === agentId && x.listingId === listingId);
-    if (c) c.location = point;
-    return Boolean(c);
-  });
+  return (await patch(query, "comparables", { id, agentId, listingId }, { location: point })) !== null;
 }
 
-export function deleteComparable(agentId: string, listingId: string, id: string) {
-  return update<Comparable, boolean>(COMPARABLES, (rows) => {
-    const i = rows.findIndex((c) => c.id === id && c.agentId === agentId && c.listingId === listingId);
-    if (i < 0) return false;
-    rows.splice(i, 1);
-    return true;
-  });
-}
-
-export function deleteComparablesOf(listingId: string) {
-  return update<Comparable, void>(COMPARABLES, (rows) => {
-    const keep = rows.filter((c) => c.listingId !== listingId);
-    rows.splice(0, rows.length, ...keep);
-  });
+export async function deleteComparable(agentId: string, listingId: string, id: string) {
+  const rows = await query(`DELETE FROM comparables WHERE id = $1 AND agent_id = $2 AND listing_id = $3 RETURNING id`, [id, agentId, listingId]);
+  return rows.length > 0;
 }

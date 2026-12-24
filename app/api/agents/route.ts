@@ -1,18 +1,20 @@
 import { createInvite, createReset, pendingInvites } from "@/lib/accessLinks";
-import { AuthError, isAdmin, requireAgent, type Agent } from "@/lib/session";
-import { readJson } from "@/lib/store";
-
-async function requireAdmin() {
-  const agent = await requireAgent();
-  if (agent instanceof Response || isAdmin(agent)) return agent;
-  return Response.json({ error: "Энэ хуудас зөвхөн админд нээлттэй" }, { status: 403 });
-}
+import { AuthError, isFixedAdmin, listAgents, requireAdmin, roleOf } from "@/lib/session";
 
 // GET → every agent and the invites still waiting (admins only)
 export async function GET() {
   const admin = await requireAdmin();
   if (admin instanceof Response) return admin;
-  const agents = (await readJson<Agent[]>("agents.json", [])).map(({ id, name, email, phone }) => ({ id, name, email, phone }));
+  const agents = (await listAgents()).map((a) => ({
+    id: a.id,
+    name: a.name,
+    email: a.email,
+    phone: a.phone,
+    role: roleOf(a),
+    // Roles the page must not offer to change: yourself, and admins set on the server.
+    locked: a.id === admin.id ? "self" : isFixedAdmin(a) ? "fixed" : null,
+    listings: a.listings,
+  }));
   return Response.json({ agents, invites: await pendingInvites() });
 }
 

@@ -6,11 +6,12 @@ import { dateTime } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 
-type AgentRow = { id: string; name: string; email: string; phone: string };
+type Role = "admin" | "agent";
+type AgentRow = { id: string; name: string; email: string; phone: string; role: Role; locked: "self" | "fixed" | null; listings: number };
 type Data = { agents: AgentRow[]; invites: { email: string; expiresAt: string }[] };
 type Made = { kind: "invite" | "reset"; email: string; url: string; expiresAt: string };
 
-// Admins only (ADMIN_EMAILS). Makes the one-time links that let a paid agent in, or back in.
+// Admins only. Changes roles, and makes the one-time links that let a paid agent in, or back in.
 export default function AgentsPage() {
   const [data, setData] = useState<Data | null>(null);
   const [email, setEmail] = useState("");
@@ -47,11 +48,38 @@ export default function AgentsPage() {
     setBusy(false);
   }
 
+  async function changeRole(a: AgentRow) {
+    const role: Role = a.role === "admin" ? "agent" : "admin";
+    const question = role === "admin"
+      ? `${a.name}-г админ болгох уу? Агент урих, эрх өөрчлөх, нууц үг сэргээх боломжтой болно.`
+      : `${a.name}-ийн админ эрхийг хасах уу? Зөвхөн өөрийн зар, үйлчлүүлэгчээ харна.`;
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await fetch(`/api/agents/${a.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    setBusy(false);
+  }
+
   if (!data) return err ? <div className="page narrow"><p className="note err-note">{err}</p></div> : <Loading rows={2} narrow />;
 
   return (
     <div className="page narrow">
-      <header className="page-head"><h1>Агентууд</h1></header>
+      <header className="page-head">
+        <div>
+          <h1>Агентууд</h1>
+          <p className="muted">
+            {data.agents.length} бүртгэл, {data.agents.filter((a) => a.role === "admin").length} админ, {data.agents.reduce((n, a) => n + a.listings, 0)} идэвхтэй зар
+          </p>
+        </div>
+      </header>
       {err && <p className="note err-note" role="alert">{err}</p>}
 
       {made && (
@@ -95,8 +123,21 @@ export default function AgentsPage() {
         <ul className="agent-rows">
           {data.agents.map((a) => (
             <li key={a.id}>
-              <div><strong>{a.name}</strong><span className="muted">{a.email}{a.phone && `, ${a.phone}`}</span></div>
-              <button className="btn-sm" disabled={busy} onClick={() => make({ kind: "reset", agentId: a.id })}><Icon name="key" size={16} /> Нууц үг сэргээх</button>
+              <div>
+                <strong>
+                  {a.name}{a.locked === "self" && " (та)"} <span className={a.role === "admin" ? "badge st-won" : "badge"}>{a.role === "admin" ? "Админ" : "Агент"}</span>
+                </strong>
+                <span className="muted">{a.email}{a.phone && `, ${a.phone}`}</span>
+                <span className="muted small">
+                  {a.listings} идэвхтэй зар{a.locked === "fixed" && ". Админ эрх серверийн тохиргоонд бичигдсэн."}
+                </span>
+              </div>
+              <div className="agent-actions">
+                {!a.locked && (
+                  <button className="btn-sm" disabled={busy} onClick={() => changeRole(a)}>{a.role === "admin" ? "Агент болгох" : "Админ болгох"}</button>
+                )}
+                <button className="btn-sm" disabled={busy} onClick={() => make({ kind: "reset", agentId: a.id })}><Icon name="key" size={16} /> Нууц үг сэргээх</button>
+              </div>
             </li>
           ))}
         </ul>

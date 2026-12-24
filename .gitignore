@@ -7,3 +7,5 @@ next-env.d.ts
 # Local development database (data/pglite) and files from the earlier file store
 /data
 useful-data.json
+# Private step-by-step notes (company registration, domain, Meta)
+/docs/company-meta-guide.md

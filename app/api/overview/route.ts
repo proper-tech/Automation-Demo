@@ -43,6 +43,8 @@ export async function GET(req: Request) {
   const viewingRow = (v: (typeof viewings)[number]) => ({
     ...v,
     listingTitle: byId[v.listingId]?.title ?? "Устгасан зар",
+    listingImage: byId[v.listingId]?.images[0] ?? null,
+    listingPlace: [byId[v.listingId]?.district, byId[v.listingId]?.address].filter(Boolean).join(", "),
     clientName: clientById[v.clientId]?.name ?? "",
     clientPhone: clientById[v.clientId]?.phone ?? "",
   });

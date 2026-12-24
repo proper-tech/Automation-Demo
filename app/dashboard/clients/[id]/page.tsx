@@ -171,8 +171,8 @@ export default function ClientPage() {
             <ul className="agenda">
               {d.viewings.map((v) => (
                 <li key={v.id}>
-                  <span className="agenda-time wide">{dateTime(v.at)}</span>
                   <div className="agenda-body">
+                    <span className="agenda-date">{dateTime(v.at)}</span>
                     <strong>{d.titles[v.listingId] ?? "Устгасан зар"}</strong>
                     {v.feedback && <span className="muted">“{v.feedback}”</span>}
                   </div>

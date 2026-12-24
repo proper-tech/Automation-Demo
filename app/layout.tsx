@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Geologica, Literata } from "next/font/google";
+import { Noto_Sans } from "next/font/google";
 import "./globals.css";
 
-// Both fonts need cyrillic-ext for the Mongolian letters Ө and Ү.
-const sans = Geologica({ subsets: ["cyrillic", "cyrillic-ext", "latin"], variable: "--font-sans", display: "swap" });
-const serif = Literata({ subsets: ["cyrillic", "cyrillic-ext", "latin"], variable: "--font-serif", display: "swap" });
+// One family for everything, picked for Mongolian: Ө/О and Ү/У are easy to tell apart at small sizes and it has ₮.
+// cyrillic-ext holds Ө, Ү and ₮, so it must stay in the list.
+const sans = Noto_Sans({ subsets: ["cyrillic", "cyrillic-ext", "latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Агент Про",
@@ -16,7 +16,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Light unless this person picked dark (ThemeToggle).
   const theme = (await cookies()).get("theme")?.value === "dark" ? "dark" : "light";
   return (
-    <html lang="mn" data-theme={theme} className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
+    <html lang="mn" data-theme={theme} className={sans.variable} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

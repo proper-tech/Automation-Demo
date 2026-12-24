@@ -1,6 +1,7 @@
 // Clients (leads) and property viewings for each agent.
 import crypto from "crypto";
-import { isoOrNull, num, pick, readJson, str, update } from "./store";
+import { insert, patch, type Query, query, type Row, toObject, tx } from "./db";
+import { isoOrNull, num, pick, str } from "./input";
 import type { Listing } from "./listings";
 import { LIMITS } from "./limits";
 
@@ -43,8 +44,6 @@ export type Viewing = {
   createdAt: string;
 };
 
-const CLIENTS = "clients.json";
-const VIEWINGS = "viewings.json";
 const PROPERTY_TYPES = ["apartment", "house", "land", "office", "commercial", ""] as const;
 
 function sanitizeClient(input: Record<string, unknown>) {
@@ -63,29 +62,36 @@ function sanitizeClient(input: Record<string, unknown>) {
   return out;
 }
 
-export async function listClients(ownerId: string) {
-  return (await readJson<Client[]>(CLIENTS, []))
-    .filter((c) => c.ownerId === ownerId)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+// Clients with their notes, oldest note first.
+const SELECT_CLIENTS = `SELECT c.*, COALESCE(
+    (SELECT jsonb_agg(jsonb_build_object('at', n.at, 'text', n.text) ORDER BY n.id) FROM client_notes n WHERE n.client_id = c.id),
+    '[]'::jsonb) AS notes
+  FROM clients c`;
+function clientFromRow(r: Row): Client {
+  const c = toObject<Client>(r);
+  return { ...c, notes: c.notes.map((n) => ({ at: new Date(n.at).toISOString(), text: n.text })) };
 }
 
-export async function getClient(ownerId: string, id: string) {
-  return (await readJson<Client[]>(CLIENTS, [])).find((c) => c.id === id && c.ownerId === ownerId) ?? null;
+export async function listClients(ownerId: string) {
+  return (await query(`${SELECT_CLIENTS} WHERE c.owner_id = $1 ORDER BY c.updated_at DESC, c.id`, [ownerId])).map(clientFromRow);
 }
+
+async function readClient(q: Query, ownerId: string, id: string) {
+  const rows = await q(`${SELECT_CLIENTS} WHERE c.id = $1 AND c.owner_id = $2`, [id, ownerId]);
+  return rows[0] ? clientFromRow(rows[0]) : null;
+}
+export const getClient = (ownerId: string, id: string) => readClient(query, ownerId, id);
 
 export function createClient(ownerId: string, input: Record<string, unknown>) {
   const data = sanitizeClient(input);
   if (!data.name) throw new Error("Үйлчлүүлэгчийн нэрийг оруулна уу");
   const note = str(input.note, LIMITS.clientNote);
-  return update<Client, Client>(CLIENTS, (rows) => {
+  return tx(async (q) => {
     const now = new Date().toISOString();
-    const c: Client = {
-      id: crypto.randomUUID(), ownerId, name: "", phone: "", need: "buy", propertyType: "", budget: null,
-      district: "", rooms: null, stage: "new", source: "", nextFollowUp: null, ...data,
-      notes: note ? [{ at: now, text: note }] : [], createdAt: now, updatedAt: now,
-    };
-    rows.push(c);
-    return c;
+    const id = crypto.randomUUID();
+    await insert(q, "clients", { ...data, id, ownerId, createdAt: now, updatedAt: now }); // the table fills in the rest
+    if (note) await insert(q, "client_notes", { clientId: id, at: now, text: note });
+    return (await readClient(q, ownerId, id))!;
   });
 }
 
@@ -93,22 +99,16 @@ export function updateClient(ownerId: string, id: string, input: Record<string, 
   const data = sanitizeClient(input);
   if ("name" in data && !data.name) throw new Error("Үйлчлүүлэгчийн нэрийг оруулна уу");
   const note = str(input.note, LIMITS.clientNote);
-  return update<Client, Client | null>(CLIENTS, (rows) => {
-    const c = rows.find((x) => x.id === id && x.ownerId === ownerId);
-    if (!c) return null;
-    Object.assign(c, data, { updatedAt: new Date().toISOString() });
-    if (note) c.notes.push({ at: c.updatedAt, text: note });
-    return c;
+  return tx(async (q) => {
+    const now = new Date().toISOString();
+    if (!(await patch(q, "clients", { id, ownerId }, { ...data, updatedAt: now }))) return null;
+    if (note) await insert(q, "client_notes", { clientId: id, at: now, text: note });
+    return readClient(q, ownerId, id);
   });
 }
 
-export function deleteClient(ownerId: string, id: string) {
-  return update<Client, boolean>(CLIENTS, (rows) => {
-    const i = rows.findIndex((x) => x.id === id && x.ownerId === ownerId);
-    if (i < 0) return false;
-    rows.splice(i, 1);
-    return true;
-  });
+export async function deleteClient(ownerId: string, id: string) {
+  return (await query(`DELETE FROM clients WHERE id = $1 AND owner_id = $2 RETURNING id`, [id, ownerId])).length > 0;
 }
 
 // Listings of this agent that fit what the client is looking for, best first.
@@ -134,45 +134,39 @@ export function matchListings(c: Client, listings: Listing[]) {
 
 // ---- Viewings --------------------------------------------------------------------
 
+// listingId and clientId are "" when there is none, or when it was deleted.
+const viewingFromRow = (r: Row): Viewing => ({ ...toObject<Viewing>(r), listingId: r.listing_id ?? "", clientId: r.client_id ?? "" });
+
 export async function listViewings(ownerId: string) {
-  return (await readJson<Viewing[]>(VIEWINGS, []))
-    .filter((v) => v.ownerId === ownerId)
-    .sort((a, b) => a.at.localeCompare(b.at));
+  return (await query(`SELECT * FROM viewings WHERE owner_id = $1 ORDER BY at, id`, [ownerId])).map(viewingFromRow);
 }
 
-export function createViewing(ownerId: string, input: Record<string, unknown>) {
+// The caller checks that the listing and the client belong to this agent.
+export async function createViewing(ownerId: string, input: Record<string, unknown>) {
   const at = isoOrNull(input.at);
   const listingId = str(input.listingId, 60);
-  const clientId = str(input.clientId, 60);
+  const clientId = str(input.clientId, 60) || null;
   if (!at) throw new Error("Үзлэгийн өдөр, цагийг сонгоно уу");
   if (!listingId) throw new Error("Аль байрыг үзүүлэхээ сонгоно уу");
-  return update<Viewing, Viewing>(VIEWINGS, (rows) => {
-    const v: Viewing = {
-      id: crypto.randomUUID(), ownerId, listingId, clientId, at, status: "scheduled",
-      note: str(input.note, LIMITS.viewingNote), feedback: "", createdAt: new Date().toISOString(),
-    };
-    rows.push(v);
-    return v;
+  const row = await insert(query, "viewings", {
+    id: crypto.randomUUID(), ownerId, listingId, clientId, at, status: "scheduled",
+    note: str(input.note, LIMITS.viewingNote), createdAt: new Date().toISOString(),
   });
+  return viewingFromRow(row!);
 }
 
-export function updateViewing(ownerId: string, id: string, input: Record<string, unknown>) {
-  return update<Viewing, Viewing | null>(VIEWINGS, (rows) => {
-    const v = rows.find((x) => x.id === id && x.ownerId === ownerId);
-    if (!v) return null;
-    if ("status" in input) v.status = pick(input.status, VIEWING_STATUSES, v.status);
-    if ("feedback" in input) v.feedback = str(input.feedback, LIMITS.feedback);
-    if ("note" in input) v.note = str(input.note, LIMITS.viewingNote);
-    if ("at" in input) v.at = isoOrNull(input.at) ?? v.at;
-    return v;
-  });
+export async function updateViewing(ownerId: string, id: string, input: Record<string, unknown>) {
+  const changes: Partial<Viewing> = {};
+  // A value that makes no sense leaves the old one in place.
+  if (VIEWING_STATUSES.includes(input.status as Viewing["status"])) changes.status = input.status as Viewing["status"];
+  if ("feedback" in input) changes.feedback = str(input.feedback, LIMITS.feedback);
+  if ("note" in input) changes.note = str(input.note, LIMITS.viewingNote);
+  const at = isoOrNull(input.at);
+  if (at) changes.at = at;
+  const row = await patch(query, "viewings", { id, ownerId }, changes);
+  return row && viewingFromRow(row);
 }
 
-export function deleteViewing(ownerId: string, id: string) {
-  return update<Viewing, boolean>(VIEWINGS, (rows) => {
-    const i = rows.findIndex((x) => x.id === id && x.ownerId === ownerId);
-    if (i < 0) return false;
-    rows.splice(i, 1);
-    return true;
-  });
+export async function deleteViewing(ownerId: string, id: string) {
+  return (await query(`DELETE FROM viewings WHERE id = $1 AND owner_id = $2 RETURNING id`, [id, ownerId])).length > 0;
 }

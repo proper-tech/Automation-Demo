@@ -1,11 +1,9 @@
 // Facebook groups each agent shares into, and a record of every share with its post link as proof.
 // Agents always share by hand from their own Facebook account. Nothing here posts to groups.
-//
-// Two collections, kept flat so they map straight onto database tables later:
-//   groups.json  one row per saved group   (id, ownerId, name, url, createdAt)
-//   shares.json  one row per shared post   (id, agentId, listingId, groupId, groupName, postUrl, sharedAt)
+// Tables: groups, shares (lib/db.ts).
 import crypto from "crypto";
-import { readJson, str, update } from "./store";
+import { insert, patch, query, type Row, toObject, tx } from "./db";
+import { str } from "./input";
 import { LIMITS } from "./limits";
 import type { Listing } from "./listings";
 
@@ -19,9 +17,6 @@ export type Share = {
   postUrl: string; // the agent's post in the group; "" when they confirmed with one tap and added no link
   sharedAt: string;
 };
-
-const GROUPS = "groups.json";
-const SHARES = "shares.json";
 
 // How many group shares make a full day. A fixed default until managers can set it per office.
 export const DAILY_SHARE_GOAL = 3;
@@ -72,54 +67,46 @@ export function normalizePagePost(v: unknown): string | null {
 // ---- Groups --------------------------------------------------------------------
 
 export async function listGroups(ownerId: string) {
-  return (await readJson<Group[]>(GROUPS, []))
-    .filter((g) => g.ownerId === ownerId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const rows = await query(`SELECT * FROM groups WHERE owner_id = $1 ORDER BY created_at, id`, [ownerId]);
+  return rows.map((r) => toObject<Group>(r));
 }
 
-export function addGroup(ownerId: string, input: Record<string, unknown>) {
+export async function addGroup(ownerId: string, input: Record<string, unknown>) {
   const url = normalizeGroupUrl(input.url);
   if (!url) throw new ShareError("Facebook группийн холбоосыг оруулна уу. Жишээ нь: facebook.com/groups/...");
   const name = str(input.name, LIMITS.groupName) || url.split("/").pop()!;
-  return update<Group, Group>(GROUPS, (rows) => {
-    if (rows.some((g) => g.ownerId === ownerId && g.url.toLowerCase() === url.toLowerCase())) {
-      throw new ShareError("Энэ групп таны жагсаалтад аль хэдийн байна");
-    }
-    if (rows.filter((g) => g.ownerId === ownerId).length >= LIMITS.groupsPerAgent) {
-      throw new ShareError(`Хамгийн ихдээ ${LIMITS.groupsPerAgent} групп хадгална`);
-    }
-    const g: Group = { id: crypto.randomUUID(), ownerId, name, url, createdAt: new Date().toISOString() };
-    rows.push(g);
-    return g;
-  });
+  const [{ count }] = await query(`SELECT count(*)::int AS count FROM groups WHERE owner_id = $1`, [ownerId]);
+  if (count >= LIMITS.groupsPerAgent) throw new ShareError(`Хамгийн ихдээ ${LIMITS.groupsPerAgent} групп хадгална`);
+  const row = await insert(query, "groups",
+    { id: crypto.randomUUID(), ownerId, name, url, createdAt: new Date().toISOString() },
+    "ON CONFLICT (owner_id, lower(url)) DO NOTHING");
+  if (!row) throw new ShareError("Энэ групп таны жагсаалтад аль хэдийн байна");
+  return toObject<Group>(row);
 }
 
-export function renameGroup(ownerId: string, id: string, name: unknown) {
+export async function renameGroup(ownerId: string, id: string, name: unknown) {
   const clean = str(name, LIMITS.groupName);
   if (!clean) throw new ShareError("Группийн нэрээ оруулна уу");
-  return update<Group, Group | null>(GROUPS, (rows) => {
-    const g = rows.find((x) => x.id === id && x.ownerId === ownerId);
-    if (g) g.name = clean;
-    return g ?? null;
-  });
+  const row = await patch(query, "groups", { id, ownerId }, { name: clean });
+  return row && toObject<Group>(row);
 }
 
 // Past shares stay: they are the agent's record of work.
-export function deleteGroup(ownerId: string, id: string) {
-  return update<Group, boolean>(GROUPS, (rows) => {
-    const i = rows.findIndex((x) => x.id === id && x.ownerId === ownerId);
-    if (i < 0) return false;
-    rows.splice(i, 1);
-    return true;
-  });
+export async function deleteGroup(ownerId: string, id: string) {
+  return (await query(`DELETE FROM groups WHERE id = $1 AND owner_id = $2 RETURNING id`, [id, ownerId])).length > 0;
 }
 
 // ---- Shares --------------------------------------------------------------------
 
+// listingId and groupId are "" when that listing or group was deleted.
+const shareFromRow = (r: Row): Share => ({ ...toObject<Share>(r), listingId: r.listing_id ?? "", groupId: r.group_id ?? "" });
+
 export async function listShares(agentId: string, listingId?: string) {
-  return (await readJson<Share[]>(SHARES, []))
-    .filter((s) => s.agentId === agentId && (!listingId || s.listingId === listingId))
-    .sort((a, b) => b.sharedAt.localeCompare(a.sharedAt));
+  const rows = await query(
+    `SELECT * FROM shares WHERE agent_id = $1 AND ($2::text IS NULL OR listing_id = $2) ORDER BY shared_at DESC, id`,
+    [agentId, listingId || null],
+  );
+  return rows.map(shareFromRow);
 }
 
 export async function recordShare(agentId: string, listingId: string, input: Record<string, unknown>) {
@@ -129,54 +116,41 @@ export async function recordShare(agentId: string, listingId: string, input: Rec
   const given = str(input.postUrl, LIMITS.link);
   const postUrl = given ? normalizePostUrl(given, group.url) : "";
   if (postUrl === null) throw new ShareError("Группт гарсан постынхоо холбоосыг буулгана уу (facebook.com/...)");
-  const today = new Date().toISOString().slice(0, 10);
-  return update<Share, Share>(SHARES, (rows) => {
-    if (postUrl && rows.some((s) => s.agentId === agentId && s.postUrl === postUrl)) {
-      throw new ShareError("Энэ холбоос аль хэдийн бүртгэгдсэн байна");
+  return tx(async (q) => {
+    if (!postUrl) {
+      await q(`SELECT 1 FROM groups WHERE id = $1 FOR UPDATE`, [group.id]); // two quick taps take turns
+      const same = await q(
+        `SELECT * FROM shares WHERE agent_id = $1 AND listing_id = $2 AND group_id = $3 AND post_url = '' AND shared_at >= $4`,
+        [agentId, listingId, group.id, `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`],
+      );
+      if (same[0]) return shareFromRow(same[0]);
     }
-    const same = rows.find(
-      (s) => s.agentId === agentId && s.listingId === listingId && s.groupId === group.id && !s.postUrl && !postUrl && s.sharedAt.startsWith(today),
-    );
-    if (same) return same;
-    const s: Share = {
-      id: crypto.randomUUID(),
-      agentId,
-      listingId,
-      groupId: group.id,
-      groupName: group.name,
-      postUrl,
-      sharedAt: new Date().toISOString(),
-    };
-    rows.push(s);
-    return s;
+    const row = await insert(q, "shares", {
+      id: crypto.randomUUID(), agentId, listingId, groupId: group.id, groupName: group.name, postUrl, sharedAt: new Date().toISOString(),
+    }, "ON CONFLICT (agent_id, post_url) WHERE post_url <> '' DO NOTHING");
+    if (!row) throw new ShareError("Энэ холбоос аль хэдийн бүртгэгдсэн байна");
+    return shareFromRow(row);
   });
 }
 
 // Add the proof link to a share that was confirmed with one tap.
 export async function addShareLink(agentId: string, id: string, link: unknown) {
-  const rows = await readJson<Share[]>(SHARES, []);
-  const share = rows.find((s) => s.id === id && s.agentId === agentId);
-  if (!share) return null;
-  const group = (await listGroups(agentId)).find((g) => g.id === share.groupId);
-  const postUrl = normalizePostUrl(link, group?.url);
+  const [found] = await query(
+    `SELECT g.url FROM shares s LEFT JOIN groups g ON g.id = s.group_id WHERE s.id = $1 AND s.agent_id = $2`, [id, agentId]);
+  if (!found) return null;
+  const postUrl = normalizePostUrl(link, found.url ?? undefined);
   if (!postUrl) throw new ShareError("Группт гарсан постынхоо холбоосыг буулгана уу (facebook.com/...)");
-  return update<Share, Share | null>(SHARES, (all) => {
-    if (all.some((s) => s.agentId === agentId && s.postUrl === postUrl && s.id !== id)) {
-      throw new ShareError("Энэ холбоос аль хэдийн бүртгэгдсэн байна");
-    }
-    const s = all.find((x) => x.id === id && x.agentId === agentId);
-    if (s) s.postUrl = postUrl;
-    return s ?? null;
-  });
+  const rows = await query(
+    `UPDATE shares SET post_url = $3 WHERE id = $1 AND agent_id = $2
+       AND NOT EXISTS (SELECT 1 FROM shares o WHERE o.agent_id = $2 AND o.post_url = $3 AND o.id <> $1) RETURNING *`,
+    [id, agentId, postUrl],
+  );
+  if (!rows[0]) throw new ShareError("Энэ холбоос аль хэдийн бүртгэгдсэн байна");
+  return shareFromRow(rows[0]);
 }
 
-export function deleteShare(agentId: string, id: string) {
-  return update<Share, boolean>(SHARES, (rows) => {
-    const i = rows.findIndex((s) => s.id === id && s.agentId === agentId);
-    if (i < 0) return false;
-    rows.splice(i, 1);
-    return true;
-  });
+export async function deleteShare(agentId: string, id: string) {
+  return (await query(`DELETE FROM shares WHERE id = $1 AND agent_id = $2 RETURNING id`, [id, agentId])).length > 0;
 }
 
 // ---- Today's task ----------------------------------------------------------------

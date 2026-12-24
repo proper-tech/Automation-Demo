@@ -12,6 +12,7 @@ import { LIMITS } from "@/lib/limits";
 import { AnimatePresence, motion } from "motion/react";
 import Magnet from "../../components/reactbits/Magnet";
 import { SwapIcon } from "../motion";
+import { Select } from "../../components/Select";
 
 type SortKey = "updated" | "priceAsc" | "priceDesc" | "area";
 const SORTS: { key: SortKey; label: string }[] = [
@@ -181,14 +182,14 @@ export default function ListingsPage() {
             </button>
           ))}
         </div>
-        <label className="sortsel">
-          <Icon name="sort" />
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Эрэмбэлэх">
-            {SORTS.map((o) => (
-              <option key={o.key} value={o.key}>{o.label}</option>
-            ))}
-          </select>
-        </label>
+        <Select
+          className="fit sortsel"
+          icon="sort"
+          aria-label="Эрэмбэлэх"
+          value={sort}
+          onChange={setSort}
+          options={SORTS.map((o) => ({ value: o.key, label: o.label }))}
+        />
         <div className="search">
           <Icon name="search" />
           <input type="text" placeholder="Гарчиг, дүүрэг, хаягаар хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
@@ -242,18 +243,16 @@ export default function ListingsPage() {
                 {l.images.length > 1 && <span className="imgcount">{l.images.length} зураг</span>}
               </Link>
               <div className="lbody">
-                <span className="eyebrow">
-                  {DEAL_LABEL[l.dealType]} · {PROPERTY_LABEL[l.propertyType]}
+                <span className="price">
+                  {formatPrice(l.price, l.currency) || <span className="muted">{DEAL_LABEL[l.dealType]}, үнэ тодорхойгүй</span>}
+                  {l.price !== null && l.dealType === "rent" && <span className="muted small"> / сар</span>}
                 </span>
                 <Link href={`/dashboard/listings/${l.id}`} className="ltitle">
                   {l.title}
                 </Link>
-                <span className="price">
-                  {formatPrice(l.price, l.currency) || <em className="muted">Үнэ тодорхойгүй</em>}
-                  {l.price !== null && l.dealType === "rent" && <span className="muted small"> / сар</span>}
-                </span>
                 <span className="facts">
-                  {l.district && <span><Icon name="map" size={14} /> {l.district}</span>}
+                  <span>{PROPERTY_LABEL[l.propertyType]}</span>
+                  {l.district && <span>{l.district}</span>}
                   {l.areaSqm !== null && <span>{l.areaSqm} м²</span>}
                   {l.rooms !== null && <span>{l.rooms} өрөө</span>}
                 </span>
@@ -261,7 +260,7 @@ export default function ListingsPage() {
                 {l.status === "sold" && l.soldPrice !== null && (
                   <span className="sold-line">
                     Зарсан: {moneyShort(l.soldPrice, l.currency)}
-                    {l.commissionPct !== null && <> · Шимтгэл {moneyShort((l.soldPrice * l.commissionPct) / 100, l.currency)}</>}
+                    {l.commissionPct !== null && <>, шимтгэл {moneyShort((l.soldPrice * l.commissionPct) / 100, l.currency)}</>}
                   </span>
                 )}
               </div>
@@ -273,7 +272,7 @@ export default function ListingsPage() {
                   </button>
                 )}
                 {(l.status === "ready" || l.status === "posted") && (
-                  <Link href={`/dashboard/listings/${l.id}/share`} className="btn primary sm next">
+                  <Link href={`/dashboard/listings/${l.id}/share`} className="btn soft sm next">
                     <Icon name="share" size={14} /> Хуваалцах
                   </Link>
                 )}

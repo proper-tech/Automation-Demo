@@ -29,8 +29,11 @@ export default async function PublicListing({ params }: { params: Promise<{ id: 
   if (!data) {
     return (
       <main className="public">
-      <div className="pub-top"><ThemeToggle compact /></div>
-        <div className="pub-card"><h1>Зар олдсонгүй</h1><p className="muted">Энэ зар устсан эсвэл нийтлэгдээгүй байна.</p></div>
+        <div className="pub-top"><ThemeToggle compact /></div>
+        <div className="pub-card pub-missing">
+          <h1>Зар олдсонгүй</h1>
+          <p className="muted">Энэ зар устсан эсвэл нийтлэгдээгүй байна. Холбоос илгээсэн агентаасаа асуугаарай.</p>
+        </div>
       </main>
     );
   }
@@ -44,53 +47,65 @@ export default async function PublicListing({ params }: { params: Promise<{ id: 
     l.floor && ["Давхар", l.floor],
     l.yearBuilt !== null && ["Ашиглалтад орсон", `${l.yearBuilt} он`],
     ["Төрөл", PROPERTY_LABEL[l.propertyType]],
+    l.price === null && ["Зар", DEAL_LABEL[l.dealType]],
   ].filter(Boolean) as [string, string][];
+
+  const place = [l.district, l.address].filter(Boolean).join(", ");
+  const [hero, ...rest] = l.images;
+  // Small photos per row, picked so the last row is as full as the others (wide screen: up to 5, phone: up to 3).
+  const perRow = (max: number) => Math.ceil(rest.length / Math.ceil(rest.length / max)) || 1;
 
   return (
     <main className="public">
       <CountOpen id={l.id} />
-      <div className="pub-top"><ThemeToggle compact /></div>
-      <article className="pub-card">
+      <div className="pub-top">
+        <strong>{agent?.agency || name}</strong>
+        <ThemeToggle compact />
+      </div>
+      <article className="pub-card pub-listing">
         {l.status === "sold" && <div className="pub-sold">{l.dealType === "rent" ? "Түрээслэгдсэн" : "Зарагдсан"}</div>}
-        {l.images.length > 0 && (
-          <div className="gallery">
-            {l.images.map((img, i) => (
+        {hero && (
+          <div className="gallery" style={{ "--per": perRow(5), "--per-sm": perRow(3) } as React.CSSProperties}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/uploads/${hero}`} alt={l.title} className="hero" />
+            {rest.map((img) => (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={img} src={`/api/uploads/${img}`} alt={i === 0 ? l.title : ""} className={i === 0 ? "hero" : ""} />
+              <img key={img} src={`/api/uploads/${img}`} alt="" loading="lazy" />
             ))}
           </div>
         )}
-        <div className="pub-body">
-          <span className="eyebrow">{DEAL_LABEL[l.dealType]} · {[l.district, l.address].filter(Boolean).join(", ")}</span>
-          <h1>{l.title}</h1>
-          {l.price !== null && (
-            <p className="pub-price">
-              {formatPrice(l.price, l.currency)}
-              {l.dealType === "rent" && <span> / сар</span>}
-            </p>
-          )}
-          <dl className="pub-facts">
-            {facts.map(([k, v]) => (
-              <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-            ))}
-          </dl>
-          {l.description && <p className="pub-desc">{l.description}</p>}
-          {l.features.length > 0 && (
-            <ul className="pub-features">
-              {l.features.map((f) => <li key={f}>✓ {f}</li>)}
-            </ul>
+        <div className="pub-cols">
+          <div className="pub-body">
+            {l.price !== null && (
+              <p className="pub-price">
+                {formatPrice(l.price, l.currency)}
+                {l.dealType === "rent" && <span> / сар</span>}
+              </p>
+            )}
+            <h1>{l.title}</h1>
+            {place && <p className="pub-place"><Icon name="map" /> {place}</p>}
+            <dl className="pub-facts">
+              {facts.map(([k, v]) => (
+                <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+              ))}
+            </dl>
+            {l.description && <p className="pub-desc">{l.description}</p>}
+            {l.features.length > 0 && (
+              <ul className="pub-features">
+                {l.features.map((f) => <li key={f}><Icon name="check" /> {f}</li>)}
+              </ul>
+            )}
+          </div>
+          {(name || phone) && (
+            <aside className="pub-agent">
+              <div>
+                <strong>{name}</strong>
+                <span>{agent?.agency || "Үл хөдлөх хөрөнгийн агент"}</span>
+              </div>
+              {phone && <a className="btn next-call" href={`tel:${phone}`}><Icon name="phone" /> {phone}</a>}
+            </aside>
           )}
         </div>
-        {(name || phone) && (
-          <footer className="pub-agent">
-            <div>
-              <span className="muted small">Холбоо барих агент</span>
-              <strong>{name}</strong>
-              {agent?.agency && <span className="muted small">{agent.agency}</span>}
-            </div>
-            {phone && <a className="btn primary big-call" href={`tel:${phone}`}><Icon name="phone" /> {phone}</a>}
-          </footer>
-        )}
       </article>
     </main>
   );

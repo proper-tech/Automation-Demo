@@ -3,19 +3,209 @@
 // Tables are created on first use, and old data/*.json files are imported once.
 import { promises as fs } from "fs";
 import path from "path";
+import { moveCollections } from "./migrate";
 
 export type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
 
-type Db = {
+export type Db = {
   kind: "postgres" | "pglite";
   query: Query;
   // Runs fn inside one transaction; use the query function it is given.
   tx<T>(fn: (q: Query) => Promise<T>): Promise<T>;
 };
 
+// Every server start runs this. The lock makes instances that start together take turns.
 const SCHEMA = `
--- Agent accounts, sessions, listings, clients, viewings, AI usage: one JSON document per collection.
+SELECT pg_advisory_xact_lock(724001);
+-- What has been moved or changed once (see lib/migrate.ts).
+CREATE TABLE IF NOT EXISTS migrations (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now(),
+  details jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE IF NOT EXISTS agents (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  email text NOT NULL UNIQUE,
+  role text NOT NULL DEFAULT 'agent' CHECK (role IN ('admin', 'agent')),
+  phone text NOT NULL DEFAULT '',
+  agency text NOT NULL DEFAULT '',
+  password_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash text PRIMARY KEY,
+  agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_agent ON sessions (agent_id);
+-- Invite and password-reset links. agent_id is empty for invites: that account does not exist yet.
+CREATE TABLE IF NOT EXISTS access_links (
+  token_hash text PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('invite', 'reset')),
+  email text NOT NULL,
+  agent_id text REFERENCES agents (id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+-- owner_id is empty only for listings made before accounts existed.
+CREATE TABLE IF NOT EXISTS listings (
+  id text PRIMARY KEY,
+  owner_id text REFERENCES agents (id) ON DELETE CASCADE,
+  title text NOT NULL DEFAULT '',
+  deal_type text NOT NULL DEFAULT 'sale',
+  property_type text NOT NULL DEFAULT 'apartment',
+  status text NOT NULL DEFAULT 'draft',
+  price numeric,
+  currency text NOT NULL DEFAULT 'MNT',
+  district text NOT NULL DEFAULT '',
+  address text NOT NULL DEFAULT '',
+  area_sqm numeric,
+  rooms numeric,
+  bathrooms numeric,
+  floor text NOT NULL DEFAULT '',
+  year_built numeric,
+  description text NOT NULL DEFAULT '',
+  features jsonb NOT NULL DEFAULT '[]'::jsonb,
+  images jsonb NOT NULL DEFAULT '[]'::jsonb,
+  agent_name text NOT NULL DEFAULT '',
+  agent_phone text NOT NULL DEFAULT '',
+  sold_price numeric,
+  commission_pct numeric,
+  posted_at timestamptz,
+  sold_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- Added later: the point on the map, and the listing's post on the office Facebook Page.
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS location jsonb;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS page_post_url text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS listings_owner ON listings (owner_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS clients (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  name text NOT NULL,
+  phone text NOT NULL DEFAULT '',
+  need text NOT NULL DEFAULT 'buy',
+  stage text NOT NULL DEFAULT 'new',
+  property_type text NOT NULL DEFAULT '',
+  budget numeric,
+  district text NOT NULL DEFAULT '',
+  rooms numeric,
+  source text NOT NULL DEFAULT '',
+  next_follow_up timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS clients_owner ON clients (owner_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS client_notes (
+  id bigserial PRIMARY KEY,
+  client_id text NOT NULL REFERENCES clients (id) ON DELETE CASCADE,
+  at timestamptz NOT NULL DEFAULT now(),
+  text text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS client_notes_client ON client_notes (client_id, id);
+-- A viewing stays in the agent's history when its listing or client is deleted.
+CREATE TABLE IF NOT EXISTS viewings (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  listing_id text REFERENCES listings (id) ON DELETE SET NULL,
+  client_id text REFERENCES clients (id) ON DELETE SET NULL,
+  at timestamptz NOT NULL,
+  status text NOT NULL DEFAULT 'scheduled',
+  note text NOT NULL DEFAULT '',
+  feedback text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS viewings_owner ON viewings (owner_id, at);
+CREATE INDEX IF NOT EXISTS viewings_listing ON viewings (listing_id);
+CREATE INDEX IF NOT EXISTS viewings_client ON viewings (client_id);
+-- Facebook groups an agent shares into, and each share with its post link.
+CREATE TABLE IF NOT EXISTS groups (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  name text NOT NULL,
+  url text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS groups_owner_url ON groups (owner_id, lower(url));
+CREATE TABLE IF NOT EXISTS shares (
+  id text PRIMARY KEY,
+  agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  listing_id text REFERENCES listings (id) ON DELETE SET NULL,
+  group_id text REFERENCES groups (id) ON DELETE SET NULL,
+  group_name text NOT NULL,
+  post_url text NOT NULL DEFAULT '',
+  shared_at timestamptz NOT NULL DEFAULT now()
+);
+-- The link is optional proof, so only real links have to be different.
+ALTER TABLE shares DROP CONSTRAINT IF EXISTS shares_agent_id_post_url_key;
+CREATE UNIQUE INDEX IF NOT EXISTS shares_agent_post ON shares (agent_id, post_url) WHERE post_url <> '';
+CREATE INDEX IF NOT EXISTS shares_listing ON shares (listing_id);
+CREATE INDEX IF NOT EXISTS shares_group ON shares (group_id);
+-- Similar listings nearby that an agent typed in to compare prices with.
+CREATE TABLE IF NOT EXISTS comparables (
+  id text PRIMARY KEY,
+  agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  listing_id text NOT NULL REFERENCES listings (id) ON DELETE CASCADE,
+  place text NOT NULL,
+  price numeric NOT NULL,
+  area_sqm numeric NOT NULL,
+  url text NOT NULL DEFAULT '',
+  location jsonb,
+  currency text NOT NULL,
+  deal_type text NOT NULL,
+  added_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS comparables_agent ON comparables (agent_id, listing_id);
+CREATE UNIQUE INDEX IF NOT EXISTS comparables_url ON comparables (listing_id, url) WHERE url <> '';
+-- To-do list. due is a calendar day with no time zone.
+CREATE TABLE IF NOT EXISTS tasks (
+  id text PRIMARY KEY,
+  owner_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  text text NOT NULL,
+  due date,
+  done_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tasks_owner ON tasks (owner_id);
+-- Monthly goals. month is "YYYY-MM"; empty numbers mean no goal.
+CREATE TABLE IF NOT EXISTS goals (
+  owner_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  month text NOT NULL,
+  commission numeric,
+  deals integer,
+  listings integer,
+  PRIMARY KEY (owner_id, month)
+);
+-- The last copy of the official district prices (lib/districtPrices.ts): a single row.
+CREATE TABLE IF NOT EXISTS district_prices (
+  id integer PRIMARY KEY CHECK (id = 1),
+  data jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- One row per AI call. listing_id is only a note of what it was for.
+CREATE TABLE IF NOT EXISTS usage (
+  id text PRIMARY KEY,
+  agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  at timestamptz NOT NULL DEFAULT now(),
+  feature text NOT NULL,
+  model text NOT NULL,
+  input_tokens integer NOT NULL DEFAULT 0,
+  output_tokens integer NOT NULL DEFAULT 0,
+  cost_usd numeric NOT NULL DEFAULT 0,
+  credits integer NOT NULL DEFAULT 0,
+  cache_hit boolean NOT NULL DEFAULT false,
+  listing_id text
+);
+CREATE INDEX IF NOT EXISTS usage_agent ON usage (agent_id, at DESC);
+CREATE TABLE IF NOT EXISTS ai_cache (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- The earlier storage: one JSON document per kind of data. Nothing uses it any more except lib/migrate.ts,
+-- which copied it into the tables above. Kept as a backup; safe to drop once the new tables look right.
 CREATE TABLE IF NOT EXISTS collections (
   name text PRIMARY KEY,
   data jsonb NOT NULL,
@@ -97,9 +287,9 @@ const IMPORT_MARK = "_imported_from_files";
 const CONTENT_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
 
 // One-time move of the old file store (data/*.json, data/uploads/) into the database.
-// Runs only when the database has no collections yet and the files exist; the files are left in place.
+// Runs only when the database is empty and the files exist; the files are left in place.
 async function importOldFiles(db: Db) {
-  if ((await db.query(`SELECT 1 FROM collections LIMIT 1`)).length > 0) return;
+  if ((await db.query(`SELECT 1 FROM collections UNION ALL SELECT 1 FROM agents LIMIT 1`)).length > 0) return;
   let names: string[];
   try {
     names = await fs.readdir(DATA_DIR);
@@ -203,10 +393,13 @@ async function create(): Promise<Db> {
     await pg.exec(SCHEMA);
   }
   await importOldFiles(db);
-  // When link opens began to be counted. After the import, which only runs while collections is empty.
-  await db.query(`INSERT INTO collections (name, data) VALUES ('_link_opens_since', $1::text::jsonb) ON CONFLICT (name) DO NOTHING`, [
-    JSON.stringify(new Date().toISOString()),
-  ]);
+  await moveCollections(db);
+  // When link opens began to be counted: kept from the earlier storage, otherwise now.
+  await db.query(
+    `INSERT INTO migrations (name, applied_at)
+     SELECT 'link_opens_since', COALESCE((SELECT (data #>> '{}')::timestamptz FROM collections WHERE name = '_link_opens_since'), now())
+     ON CONFLICT (name) DO NOTHING`,
+  );
   // Retention promised in /privacy: runs at every server start, and again as the bot works (lib/fbPages.ts).
   await db.query(`DELETE FROM bot_messages WHERE created_at < now() - interval '30 days'`);
   await db.query(`DELETE FROM bot_events WHERE created_at < now() - interval '7 days'`);
@@ -215,16 +408,16 @@ async function create(): Promise<Db> {
 }
 
 // One connection pool per server process (survives hot reloads in development).
-const holder = globalThis as unknown as { __agentProDb?: Promise<Db> };
+const holder = globalThis as unknown as { __agentProTables?: Promise<Db> };
 
 export function getDb() {
-  if (!holder.__agentProDb) {
-    holder.__agentProDb = create().catch((err) => {
-      holder.__agentProDb = undefined;
+  if (!holder.__agentProTables) {
+    holder.__agentProTables = create().catch((err) => {
+      holder.__agentProTables = undefined;
       throw err;
     });
   }
-  return holder.__agentProDb;
+  return holder.__agentProTables;
 }
 
 export async function query(text: string, params: unknown[] = []) {
@@ -232,3 +425,51 @@ export async function query(text: string, params: unknown[] = []) {
 }
 
 export const usingLocalDb = () => !process.env.DATABASE_URL?.trim();
+
+export async function tx<T>(fn: (q: Query) => Promise<T>) {
+  return (await getDb()).tx(fn);
+}
+
+// ---- Rows <-> objects ------------------------------------------------------------
+// Columns are snake_case, the app's objects are camelCase: owner_id <-> ownerId.
+
+// The drivers return "numeric" columns as text, because Postgres numbers can be longer than JavaScript's.
+const NUMERIC = new Set(["price", "area_sqm", "rooms", "bathrooms", "year_built", "sold_price", "commission_pct", "budget", "cost_usd", "commission"]);
+const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+const camel = (k: string) => k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
+
+export function toObject<T>(row: Row): T {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(row)) {
+    out[camel(k)] = v instanceof Date ? v.toISOString() : v !== null && NUMERIC.has(k) ? Number(v) : v;
+  }
+  return out as T;
+}
+
+// Lists and objects go into jsonb columns; everything else is sent as it is.
+const isJson = (v: unknown) => typeof v === "object" && v !== null && !(v instanceof Date);
+const placeholder = (v: unknown, n: number) => (isJson(v) ? `$${n}::text::jsonb` : `$${n}`);
+const param = (v: unknown) => (isJson(v) ? JSON.stringify(v) : v);
+
+// Table and field names must come from our own code, never from a request: they become part of the SQL.
+export async function insert(q: Query, table: string, values: Row, onConflict = ""): Promise<Row | null> {
+  const keys = Object.keys(values);
+  const rows = await q(
+    `INSERT INTO ${table} (${keys.map(snake).join(", ")})
+     VALUES (${keys.map((k, i) => placeholder(values[k], i + 1)).join(", ")}) ${onConflict} RETURNING *`,
+    keys.map((k) => param(values[k])),
+  );
+  return rows[0] ?? null;
+}
+
+// Changes the one row that matches every field of `where`. Returns it, or null when there is none.
+export async function patch(q: Query, table: string, where: Row, values: Row): Promise<Row | null> {
+  const keys = Object.keys(values);
+  const conds = Object.keys(where);
+  const filter = conds.map((k, i) => `${snake(k)} = $${keys.length + i + 1}`).join(" AND ");
+  const args = [...keys.map((k) => param(values[k])), ...conds.map((k) => where[k])];
+  const sql = keys.length > 0
+    ? `UPDATE ${table} SET ${keys.map((k, i) => `${snake(k)} = ${placeholder(values[k], i + 1)}`).join(", ")} WHERE ${filter} RETURNING *`
+    : `SELECT * FROM ${table} WHERE ${filter}`;
+  return (await q(sql, args))[0] ?? null;
+}

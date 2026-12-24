@@ -1,11 +1,12 @@
-import { requireAgent } from "@/lib/session";
+import { requireAdmin } from "@/lib/session";
 import { appCredentials, exchangeLongLived } from "@/lib/auth";
 import { errorResponse } from "@/lib/graph";
 
+// Admins only: agents use "Facebook-ээр нэвтрэх", which already gives a long-lived token.
 // POST { userToken } → long-lived user token (~60 days).
 // Page tokens fetched with a long-lived user token do not expire.
 export async function POST(req: Request) {
-  const agent = await requireAgent();
+  const agent = await requireAdmin();
   if (agent instanceof Response) return agent;
   try {
     const creds = appCredentials();

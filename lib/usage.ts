@@ -3,10 +3,7 @@
 // checked against the balance before it runs and written to the ledger after it finishes,
 // and identical requests are served from the cache for 0 credits.
 import crypto from "crypto";
-import { mutate, readJson, update } from "./store";
-
-const LEDGER = "usage.json";
-const CACHE = "ai-cache.json";
+import { insert, query, toObject } from "./db";
 
 export const CREDIT_USD = 0.01;
 export const MONTHLY_CREDITS = Number(process.env.AI_MONTHLY_CREDITS || 1000);
@@ -36,22 +33,26 @@ export type UsageRow = {
   listingId: string | null;
 };
 
-const monthKey = (d = new Date()) => d.toISOString().slice(0, 7);
-
 export function creditsFor(costUsd: number) {
   return costUsd <= 0 ? 0 : Math.max(1, Math.ceil(costUsd / CREDIT_USD - 1e-9));
 }
 
 // Each agent has their own monthly allowance.
 export async function getUsage(agentId: string) {
-  const rows = (await readJson<UsageRow[]>(LEDGER, [])).filter((r) => r.agentId === agentId);
-  const month = monthKey();
-  const thisMonth = rows.filter((r) => r.at.startsWith(month));
-  const used = thisMonth.reduce((s, r) => s + r.credits, 0);
+  const monthStart = `${new Date().toISOString().slice(0, 7)}-01T00:00:00.000Z`;
+  const [totals, recent] = await Promise.all([
+    query(
+      `SELECT feature, count(*)::int AS count, sum(credits)::int AS credits, (count(*) FILTER (WHERE cache_hit))::int AS cached
+       FROM usage WHERE agent_id = $1 AND at >= $2 GROUP BY feature`,
+      [agentId, monthStart],
+    ),
+    query(`SELECT * FROM usage WHERE agent_id = $1 ORDER BY at DESC LIMIT 30`, [agentId]),
+  ]);
+  const used = totals.reduce((s, r) => s + r.credits, 0);
   const byFeature = Object.fromEntries(
     (Object.keys(FEATURE_LABEL) as Feature[]).map((f) => {
-      const fr = thisMonth.filter((r) => r.feature === f);
-      return [f, { count: fr.length, credits: fr.reduce((s, r) => s + r.credits, 0) }];
+      const t = totals.find((r) => r.feature === f);
+      return [f, { count: t?.count ?? 0, credits: t?.credits ?? 0 }];
     }),
   ) as Record<Feature, { count: number; credits: number }>;
   const now = new Date();
@@ -61,9 +62,9 @@ export async function getUsage(agentId: string) {
     used,
     remaining: Math.max(0, MONTHLY_CREDITS - used),
     daysLeft: Math.ceil((nextMonth.getTime() - now.getTime()) / 86_400_000),
-    savedByCache: thisMonth.filter((r) => r.cacheHit).length,
+    savedByCache: totals.reduce((s, r) => s + r.cached, 0),
     byFeature,
-    recent: rows.slice(-30).reverse(),
+    recent: recent.map((r) => toObject<UsageRow>(r)),
   };
 }
 
@@ -79,13 +80,10 @@ export async function assertCredits(agentId: string, estimate: number) {
   }
 }
 
-export function recordUsage(row: Omit<UsageRow, "id" | "at">) {
+export async function recordUsage(row: Omit<UsageRow, "id" | "at">) {
   const full: UsageRow = { id: crypto.randomUUID(), at: new Date().toISOString(), ...row };
-  return update<UsageRow, UsageRow>(LEDGER, (rows) => {
-    rows.push(full);
-    if (rows.length > 5000) rows.splice(0, rows.length - 5000);
-    return full;
-  });
+  await insert(query, "usage", full);
+  return full;
 }
 
 // ---- Result cache -------------------------------------------------------------
@@ -95,14 +93,15 @@ export function cacheKey(parts: unknown) {
 }
 
 export async function cacheGet<T>(key: string): Promise<T | null> {
-  const cache = await readJson<Record<string, T>>(CACHE, {});
-  return cache[key] ?? null;
+  const rows = await query(`SELECT value::text AS value FROM ai_cache WHERE key = $1`, [key]);
+  return rows[0] ? (JSON.parse(rows[0].value) as T) : null;
 }
 
-export function cacheSet(key: string, value: unknown) {
-  return mutate<Record<string, unknown>, void>(CACHE, {}, (cache) => {
-    cache[key] = value;
-    const keys = Object.keys(cache);
-    for (const k of keys.slice(0, Math.max(0, keys.length - 2000))) delete cache[k];
-  });
+export async function cacheSet(key: string, value: unknown) {
+  await query(
+    `INSERT INTO ai_cache (key, value) VALUES ($1, $2::text::jsonb)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, created_at = now()`,
+    [key, JSON.stringify(value)],
+  );
+  await query(`DELETE FROM ai_cache WHERE key IN (SELECT key FROM ai_cache ORDER BY created_at DESC OFFSET 2000)`);
 }

@@ -6,6 +6,7 @@ import { NEED_LABEL, SOURCES, STAGE_LABEL } from "@/lib/crmLabels";
 import { fromLocalInput, inDays, moneyShort, toLocalInput } from "@/lib/format";
 import { PROPERTY_LABEL } from "@/lib/postText";
 import { LIMITS } from "@/lib/limits";
+import { Select, toOptions } from "../../components/Select";
 
 const DISTRICTS = ["Баянгол", "Баянзүрх", "Сонгинохайрхан", "Сүхбаатар", "Хан-Уул", "Чингэлтэй", "Налайх"];
 
@@ -27,7 +28,7 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
   });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setF((x) => ({ ...x, [k]: e.target.value }));
   const budgetNum = Number(f.budget.replace(/[\s,]/g, ""));
 
@@ -72,12 +73,11 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
       </div>
       <label className="field">
         <span>Төрөл</span>
-        <select value={f.propertyType} onChange={set("propertyType")}>
-          <option value="">Ямар ч</option>
-          {Object.entries(PROPERTY_LABEL).map(([k, v]) => (
-            <option key={k} value={k}>{v}</option>
-          ))}
-        </select>
+        <Select
+          value={f.propertyType}
+          onChange={(propertyType) => setF((x) => ({ ...x, propertyType }))}
+          options={[{ value: "", label: "Ямар ч" }, ...toOptions(PROPERTY_LABEL)]}
+        />
       </label>
       <label className="field">
         <span>{f.need === "rent" ? "Сарын төсөв" : f.need === "sell" || f.need === "let" ? "Хүсч буй үнэ" : "Төсөв"}</span>
@@ -97,16 +97,15 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
       </label>
       <label className="field">
         <span>Үе шат</span>
-        <select value={f.stage} onChange={set("stage")}>
-          {Object.entries(STAGE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
+        <Select value={f.stage} onChange={(stage) => setF((x) => ({ ...x, stage }))} options={toOptions(STAGE_LABEL)} />
       </label>
       <label className="field">
         <span>Хаанаас ирсэн</span>
-        <select value={f.source} onChange={set("source")}>
-          <option value="">—</option>
-          {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <Select
+          value={f.source}
+          onChange={(source) => setF((x) => ({ ...x, source }))}
+          options={[{ value: "", label: "Сонгоогүй" }, ...SOURCES.map((s) => ({ value: s, label: s }))]}
+        />
       </label>
       <label className="field span-all">
         <span>Дараа нь хэзээ холбогдох вэ?</span>

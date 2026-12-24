@@ -2,26 +2,22 @@
 import { deleteAllKeys } from "./aiKeys";
 import { deactivatePage } from "./bot";
 import { getPageForAgent, listPages, removeMembership } from "./fbPages";
+import { toObject, tx } from "./db";
 import { deleteOpens } from "./linkOpens";
 import type { Listing } from "./listings";
-import { AuthError, passwordMatches } from "./session";
-import { update } from "./store";
+import { type Agent, AuthError, isAdmin, listAgents, passwordMatches } from "./session";
 import { deleteUploads } from "./uploads";
 
-function removeWhere<T>(name: string, match: (row: T) => boolean) {
-  return update<T, T[]>(name, (rows) => {
-    const gone = rows.filter(match);
-    if (gone.length > 0) {
-      const keep = rows.filter((r) => !match(r));
-      rows.length = 0;
-      for (const r of keep) rows.push(r);
-    }
-    return gone;
-  });
-}
+const notLastAdmin = (everyone: Agent[], agentId: string) => {
+  const others = everyone.filter((a) => a.id !== agentId);
+  if (others.length > 0 && !others.some(isAdmin)) {
+    throw new AuthError("Та цорын ганц админ байна. Эхлээд Агентууд хуудсанд өөр хүнийг админ болгоно уу.");
+  }
+};
 
 export async function deleteAccount(agentId: string, password: unknown) {
   if (!(await passwordMatches(agentId, password))) throw new AuthError("Нууц үг буруу байна");
+  notLastAdmin(await listAgents(), agentId);
 
   for (const p of await listPages(agentId)) {
     if (p.active && p.agentIds.length === 1) {
@@ -36,16 +32,17 @@ export async function deleteAccount(agentId: string, password: unknown) {
     await removeMembership(agentId, p.id);
   }
 
-  const listings = await removeWhere<Listing>("listings.json", (l) => l.ownerId === agentId);
-  await deleteUploads(listings.flatMap((l) => l.images));
-  await deleteOpens(listings.map((l) => l.id));
-  for (const name of ["clients.json", "viewings.json", "groups.json", "tasks.json", "goals.json"]) {
-    await removeWhere<{ ownerId: string }>(name, (r) => r.ownerId === agentId);
-  }
-  for (const name of ["shares.json", "comparables.json", "usage.json", "sessions.json", "access-links.json"]) {
-    await removeWhere<{ agentId: string }>(name, (r) => r.agentId === agentId);
-  }
   await deleteAllKeys(agentId);
-  // Last, so a failure above leaves an account that can try again.
-  await removeWhere<{ id: string }>("agents.json", (a) => a.id === agentId);
+  // Last, so a failure above leaves an account that can try again. Deleting the agent's row also deletes
+  // their sessions, links, listings, clients, viewings, groups, shares, tasks, goals, nearby prices and usage
+  // (ON DELETE CASCADE).
+  const gone = await tx(async (q) => {
+    const everyone = await q(`SELECT * FROM agents ORDER BY id FOR UPDATE`);
+    notLastAdmin(everyone.map((r) => toObject<Agent>(r)), agentId);
+    const listings = await q(`SELECT id, images FROM listings WHERE owner_id = $1`, [agentId]);
+    await q(`DELETE FROM agents WHERE id = $1`, [agentId]);
+    return listings.map((r) => toObject<Pick<Listing, "id" | "images">>(r));
+  });
+  await deleteUploads(gone.flatMap((l) => l.images));
+  await deleteOpens(gone.map((l) => l.id));
 }

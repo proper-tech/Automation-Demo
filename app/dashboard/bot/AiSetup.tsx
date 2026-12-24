@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BotConfig, PROVIDERS, Provider } from "@/lib/botConfig";
 import { Icon } from "../Icon";
+import { Select } from "../../components/Select";
 import { api, explainError, json } from "./api";
 
 type KeyInfo = { provider: Provider; last4: string };
@@ -158,15 +159,15 @@ export function AiSetup({
           </div>
           <label className="field">
             <span>Загвар</span>
-            <select value={config.aiModel} onChange={(e) => patch({ aiModel: e.target.value })} disabled={!models}>
-              <option value="">{models ? "Автомат (хямд, хурдан)" : "Ачаалж байна…"}</option>
-              {config.aiModel && !models?.includes(config.aiModel) && <option value={config.aiModel}>{config.aiModel}</option>}
-              {models?.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={config.aiModel}
+              onChange={(aiModel) => patch({ aiModel })}
+              disabled={!models}
+              options={[
+                { value: "", label: models ? "Автомат (хямд, хурдан)" : "Ачаалж байна…" },
+                ...(config.aiModel && !models?.includes(config.aiModel) ? [config.aiModel] : []).concat(models ?? []).map((m) => ({ value: m, label: m })),
+              ]}
+            />
           </label>
           <p className="muted small">Ердийн асуултад «Автомат» хангалттай. Том загвар үнэтэй, удаан.</p>
         </div>

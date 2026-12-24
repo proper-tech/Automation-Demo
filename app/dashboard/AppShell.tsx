@@ -10,6 +10,7 @@ import { motion, MotionConfig } from "motion/react";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import CountUp from "../components/reactbits/CountUp";
+import { Loading } from "./Loading";
 import { MenuMorph } from "./motion";
 import { ReminderWatcher } from "./ShareReminder";
 
@@ -45,11 +46,30 @@ const TABS: { href: string; label: string; icon: IconName; exact?: boolean }[] =
   { href: "/dashboard/viewings", label: "Үзлэг", icon: "calendar" },
 ];
 
-const ADMIN_NAV: (typeof NAV)[number] = { href: "/dashboard/agents", label: "Агентууд", icon: "key" };
+// Admins run the service, so their menu holds only that. "Агентаар ажиллах" switches to the agent's menu
+// for admins who also have their own listings.
+const ADMIN_NAV: typeof NAV = [
+  { href: "/dashboard/agents", label: "Агентууд", icon: "users" },
+  { href: "/dashboard/system", label: "Систем", icon: "key" },
+  { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" },
+];
 
-export default function AppShell({ agent, admin, children }: { agent: PublicAgent; admin: boolean; children: React.ReactNode }) {
+export default function AppShell({ agent, asAgent, children }: { agent: PublicAgent; asAgent: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
+  const admin = agent.role === "admin";
+  const adminView = admin && !asAgent;
+  // Login always leads to /dashboard, which is an agent's day. An admin's start page is the agent list.
+  const toAdminHome = adminView && path === "/dashboard";
+  useEffect(() => {
+    if (toAdminHome) router.replace("/dashboard/agents");
+  }, [toAdminHome, router]);
+
+  function switchView() {
+    document.cookie = `view=${adminView ? "agent" : "admin"}; path=/; max-age=31536000; samesite=lax`;
+    router.push(adminView ? "/dashboard" : "/dashboard/agents");
+    router.refresh();
+  }
   const [open, setOpen] = useState(false);
   // null: follow the page (open while one of its pages is on screen). A click decides from then on.
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
@@ -78,6 +98,7 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
 
   // Credit balance: refresh on navigation and whenever an AI action reports new usage.
   useEffect(() => {
+    if (adminView) return; // the balance is not in the admin menu
     const load = () =>
       fetch("/api/usage", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
@@ -86,7 +107,7 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
     load();
     window.addEventListener("usage-changed", load);
     return () => window.removeEventListener("usage-changed", load);
-  }, [path]);
+  }, [path, adminView]);
 
   async function logout() {
     await fetch("/api/account/logout", { method: "POST" });
@@ -108,8 +129,7 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
       )}
     </Link>
   );
-  const others = admin ? [ADMIN_NAV, ...NAV_BOTTOM] : NAV_BOTTOM;
-  const inOthers = others.some(active);
+  const inOthers = NAV_BOTTOM.some(active);
   const showOthers = moreOpen ?? inOthers;
   const initials = agent.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
@@ -126,18 +146,31 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
           <div className="brand">
             <Logo sub={agent.agency || "Үл хөдлөх хөрөнгө"} />
           </div>
-          <Link href="/dashboard/listings/new" className="side-cta">
-            <Icon name="plus" /> Шинэ зар оруулах
-          </Link>
+          {!adminView && (
+            <Link href="/dashboard/listings/new" className="side-cta">
+              <Icon name="plus" /> Шинэ зар оруулах
+            </Link>
+          )}
           {/* Centred between the button and the account row. */}
           <div className="side-mid">
-            <nav className="side-nav">{NAV.map(link)}</nav>
-            <span className="side-group">Миний үр дүн</span>
-            <nav className="side-nav">{NAV_RESULTS.map(link)}</nav>
-            <button className="side-link side-more" onClick={() => setMoreOpen(!showOthers)} aria-expanded={showOthers}>
-              <Icon name="chevron" /> <span>Бусад</span>
-            </button>
-            {showOthers && <nav className="side-nav">{others.map(link)}</nav>}
+            {adminView ? (
+              <nav className="side-nav">{ADMIN_NAV.map(link)}</nav>
+            ) : (
+              <>
+                <nav className="side-nav">{NAV.map(link)}</nav>
+                <span className="side-group">Миний үр дүн</span>
+                <nav className="side-nav">{NAV_RESULTS.map(link)}</nav>
+                <button className="side-link side-more" onClick={() => setMoreOpen(!showOthers)} aria-expanded={showOthers}>
+                  <Icon name="chevron" /> <span>Бусад</span>
+                </button>
+                {showOthers && <nav className="side-nav">{NAV_BOTTOM.map(link)}</nav>}
+              </>
+            )}
+            {admin && (
+              <button className="side-switch" onClick={switchView}>
+                {adminView ? "Агентаар ажиллах" : "Админ хэсэг рүү буцах"}
+              </button>
+            )}
           </div>
           <div className="side-foot">
             <div className="me">
@@ -154,9 +187,12 @@ export default function AppShell({ agent, admin, children }: { agent: PublicAgen
           </div>
         </aside>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
-        <div className="main"><ReminderWatcher />{children}</div>
-        <nav className="tabbar" aria-label="Үндсэн цэс">
-          {TABS.map((t) => {
+        <div className="main">
+          {!adminView && <ReminderWatcher />}
+          {toAdminHome ? <Loading rows={2} narrow /> : children}
+        </div>
+        <nav className={adminView ? "tabbar four" : "tabbar"} aria-label="Үндсэн цэс">
+          {(adminView ? ADMIN_NAV : TABS).map((t) => {
             const isNew = path === "/dashboard/listings/new";
             const on = !open && (t.href === "/dashboard/listings" && isNew ? false : active(t));
             return (

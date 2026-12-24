@@ -1,9 +1,8 @@
 // Official average apartment prices and rents by district, published monthly by the
 // National Statistics Office of Mongolia (data.1212.mn, open data: name the source when showing it).
 // The last copy we read is kept in the database, so the site being down never empties the page.
-import { readJson, writeJson } from "./store";
+import { query } from "./db";
 
-const STORE = "district-prices.json";
 const BASE = "https://data.1212.mn/api/v1/en/NSO/Economy, environment/Housing price index/";
 const SALE_TABLE = "DT_NSO_0300_00V4.px"; // million ₮ per m², new and old apartments
 const RENT_TABLE = "DT_NSO_0300_00V5.px"; // million ₮ per month, 1 to 3 rooms
@@ -96,12 +95,16 @@ async function refresh(old: Stored | null): Promise<DistrictPrices> {
     failed: sale.status === "rejected" || rent.status === "rejected",
     checkedAt: new Date().toISOString(),
   };
-  await writeJson(STORE, next);
+  await query(
+    `INSERT INTO district_prices (id, data) VALUES (1, $1::text::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+    [JSON.stringify(next)],
+  );
   return next;
 }
 
 export async function districtPrices(): Promise<DistrictPrices> {
-  const stored = await readJson<Stored | null>(STORE, null);
+  const rows = await query(`SELECT data::text AS data FROM district_prices WHERE id = 1`);
+  const stored: Stored | null = rows[0] ? JSON.parse(rows[0].data) : null;
   if (stored && Date.now() - new Date(stored.checkedAt).getTime() < (stored.failed ? RETRY_MS : REFRESH_MS)) return stored;
   running ??= refresh(stored).finally(() => { running = null; });
   return running;

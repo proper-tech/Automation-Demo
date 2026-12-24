@@ -4,33 +4,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Listing } from "@/lib/listings";
 import { STAGE_LABEL } from "@/lib/crmLabels";
-import { moneyShort, timeOf, dateTime } from "@/lib/format";
+import { dateTime, dayLabel, moneyShort, timeOf } from "@/lib/format";
 import { STATUS_LABEL, formatPrice } from "@/lib/postText";
 import { ReminderSetting } from "./ShareReminder";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
-import { CountUp } from "./motion";
-import RollCount from "../components/reactbits/CountUp";
-import SpotlightCard from "../components/reactbits/SpotlightCard";
 
-// Yellow light that follows the mouse over a KPI tile (React Bits SpotlightCard).
-function Spot({ children }: { children: React.ReactNode }) {
-  return (
-    <SpotlightCard
-      className="kpi-spot"
-      theme="light"
-      spotlightColor="#ffc93c"
-      intensity={0.5}
-      spotlightSize={220}
-      borderGlow={0.8}
-      style={{ "--spotlight-card-surface": "transparent", "--spotlight-card-shadow": "none" } as React.CSSProperties}
-    >
-      {children}
-    </SpotlightCard>
-  );
-}
-
-type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; clientId: string; clientName: string; clientPhone: string };
+type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; listingImage: string | null; listingPlace: string; clientId: string; clientName: string; clientPhone: string };
 type TaskRow = { id: string; text: string; overdue: boolean };
 type Overview = {
   agent: { name: string };
@@ -113,6 +93,12 @@ export default function OverviewPage() {
 
   const firstName = o.agent.name.split(/\s+/)[0];
   const todayCount = o.today.viewings.length + o.today.followUps.length + o.today.tasks.length;
+  // The viewing to get ready for: the first one that hasn't been over for an hour, today or later this week.
+  const next = [...o.today.viewings, ...o.upcoming].find((v) => new Date(v.at).getTime() > Date.now() - 3_600_000) ?? null;
+  const nextIsToday = next !== null && o.today.viewings.includes(next);
+  const todayViewings = o.today.viewings.filter((v) => v !== next);
+  const upcoming = o.upcoming.filter((v) => v !== next);
+  const todayRows = todayViewings.length + o.today.followUps.length + o.today.tasks.length + o.today.drafts.length;
   const empty = o.counts.activeListings + o.counts.draft + o.counts.sold === 0 && o.counts.openClients === 0;
 
   return (
@@ -157,203 +143,219 @@ export default function OverviewPage() {
         </p>
       )}
 
-      <div className="grid2">
-        <section className="card">
-          <div className="card-head">
-            <h2>Өнөөдөр</h2>
-          </div>
-          {todayCount === 0 && o.today.drafts.length === 0 ? (
-            <p className="empty-line">Өнөөдөр товлосон үзлэг, залгах үйлчлүүлэгч алга.</p>
-          ) : (
-            <ul className="agenda">
-              {o.today.viewings.map((v) => (
-                <li key={v.id}>
-                  <span className="agenda-time">{timeOf(v.at)}</span>
-                  <span className="agenda-icon blue"><Icon name="calendar" /></span>
-                  <div className="agenda-body">
-                    <strong>Үзлэг: {v.listingTitle}</strong>
-                    {v.clientName && (
-                      <span className="muted">
-                        {v.clientName}
-                        {v.clientPhone && <> · <a href={`tel:${v.clientPhone}`}>{v.clientPhone}</a></>}
-                      </span>
+      {next && <NextViewing v={next} onDone={nextIsToday ? () => setStatus(next, "done") : undefined} />}
+
+      <div className="home-cols">
+        <div className="home-main">
+          <section className="card">
+            <div className="card-head">
+              <h2>{nextIsToday ? "Өнөөдрийн бусад ажил" : "Өнөөдөр"}</h2>
+            </div>
+            {todayRows === 0 ? (
+              <p className="empty-line">{nextIsToday ? "Өөр товлосон ажил алга." : "Өнөөдөр товлосон үзлэг, залгах үйлчлүүлэгч алга."}</p>
+            ) : (
+              <ul className="agenda">
+                {todayViewings.map((v) => (
+                  <li key={v.id}>
+                    <span className="agenda-time">{timeOf(v.at)}</span>
+                    <div className="agenda-body">
+                      <strong>Үзлэг: {v.listingTitle}</strong>
+                      {v.clientName && (
+                        <span className="muted">
+                          {v.clientName}
+                          {v.clientPhone && <>, <a href={`tel:${v.clientPhone}`}>{v.clientPhone}</a></>}
+                        </span>
+                      )}
+                    </div>
+                    <button className="btn-sm" onClick={() => setStatus(v, "done")}>
+                      <Icon name="check" size={14} /> Болсон
+                    </button>
+                  </li>
+                ))}
+                {o.today.followUps.map((c) => (
+                  <li key={c.id}>
+                    <span className={c.overdue ? "agenda-time late" : "agenda-time"}>{c.overdue ? "Хоцорсон" : timeOf(c.nextFollowUp)}</span>
+                    <div className="agenda-body">
+                      <strong>
+                        <Link href={`/dashboard/clients/${c.id}`}>{c.name}</Link>-д залгах
+                      </strong>
+                      <span className="muted">{STAGE_LABEL[c.stage]}</span>
+                    </div>
+                    {c.phone && (
+                      <a className="btn-sm" href={`tel:${c.phone}`}>
+                        <Icon name="phone" size={14} /> {c.phone}
+                      </a>
                     )}
-                  </div>
-                  <button className="btn-sm" onClick={() => setStatus(v, "done")}>
-                    <Icon name="check" size={14} /> Болсон
-                  </button>
-                </li>
-              ))}
-              {o.today.followUps.map((c) => (
-                <li key={c.id}>
-                  <span className={c.overdue ? "agenda-time late" : "agenda-time"}>{c.overdue ? "Хоцорсон" : timeOf(c.nextFollowUp)}</span>
-                  <span className="agenda-icon green"><Icon name="phone" /></span>
-                  <div className="agenda-body">
-                    <strong>
-                      <Link href={`/dashboard/clients/${c.id}`}>{c.name}</Link>-д залгах
-                    </strong>
-                    <span className="muted">{STAGE_LABEL[c.stage]}</span>
-                  </div>
-                  {c.phone && (
-                    <a className="btn-sm" href={`tel:${c.phone}`}>
-                      <Icon name="phone" size={14} /> {c.phone}
-                    </a>
-                  )}
-                </li>
-              ))}
-              {o.today.tasks.map((t) => (
-                <li key={t.id}>
-                  <span className={t.overdue ? "agenda-time late" : "agenda-time"}>{t.overdue ? "Хоцорсон" : "—"}</span>
-                  <span className="agenda-icon green"><Icon name="todo" /></span>
-                  <div className="agenda-body">
-                    <strong>{t.text}</strong>
-                    <span className="muted">Хийх ажил</span>
-                  </div>
-                  <button className="btn-sm" onClick={() => setTaskDone(t, true)}>
-                    <Icon name="check" size={14} /> Хийсэн
-                  </button>
-                </li>
-              ))}
-              {o.today.drafts.map((d) => (
-                <li key={d.id}>
-                  <span className="agenda-time">—</span>
-                  <span className="agenda-icon amber"><Icon name="edit" /></span>
-                  <div className="agenda-body">
-                    <strong>Ноорог зараа дуусгах</strong>
-                    <span className="muted">{d.title}</span>
-                  </div>
-                  <Link className="btn-sm" href={`/dashboard/listings/${d.id}`}>Үргэлжлүүлэх</Link>
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+                {o.today.tasks.map((t) => (
+                  <li key={t.id}>
+                    <span className={t.overdue ? "agenda-time late" : "agenda-time word"}>{t.overdue ? "Хоцорсон" : "Өнөөдөр"}</span>
+                    <div className="agenda-body">
+                      <strong>{t.text}</strong>
+                      <span className="muted">Хийх ажил</span>
+                    </div>
+                    <button className="btn-sm" onClick={() => setTaskDone(t, true)}>
+                      <Icon name="check" size={14} /> Хийсэн
+                    </button>
+                  </li>
+                ))}
+                {o.today.drafts.map((d) => (
+                  <li key={d.id}>
+                    <span className="agenda-time word">Ноорог</span>
+                    <div className="agenda-body">
+                      <strong>{d.title}</strong>
+                      <span className="muted">Дуусгаад «Нийтлэх» дарна уу</span>
+                    </div>
+                    <Link className="btn-sm" href={`/dashboard/listings/${d.id}`}>Үргэлжлүүлэх</Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <ShareTask s={o.sharing} />
+
+          {o.recentListings.length > 0 && (
+            <section className="card">
+              <div className="card-head">
+                <h2>Сүүлд шинэчилсэн зарууд</h2>
+                <Link href="/dashboard/listings" className="small">Бүгдийг харах</Link>
+              </div>
+              <ul className="mini-listings">
+                {o.recentListings.map((l) => (
+                  <li key={l.id}>
+                    <Link href={`/dashboard/listings/${l.id}`}>
+                      {l.images[0] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={`/api/uploads/${l.images[0]}`} alt="" />
+                      ) : (
+                        <span className="noimg-sm"><Icon name="building" /></span>
+                      )}
+                      <div>
+                        <strong>{l.title}</strong>
+                        <span className="muted small">{formatPrice(l.price, l.currency) || "Үнэ тодорхойгүй"}</span>
+                        <span className={`status s-${l.status}`}>{STATUS_LABEL[l.status]}</span>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-        </section>
+        </div>
 
-        <section className="card">
-          <div className="card-head">
-            <h2>Ойрын үзлэгүүд</h2>
-            <Link href="/dashboard/viewings" className="muted small">Бүгдийг харах</Link>
-          </div>
-          {o.upcoming.length === 0 ? (
-            <p className="empty-line">
-              Ирэх 7 хоногт товлосон үзлэг алга. <Link href="/dashboard/viewings?new=1">Үзлэг товлох</Link>
-            </p>
-          ) : (
-            <ul className="agenda">
-              {o.upcoming.map((v) => (
-                <li key={v.id}>
-                  <span className="agenda-time wide">{dateTime(v.at)}</span>
-                  <div className="agenda-body">
-                    <strong>{v.listingTitle}</strong>
-                    {v.clientName && <span className="muted">{v.clientName}</span>}
-                  </div>
-                </li>
-              ))}
-            </ul>
+        <div className="home-side">
+          <section className="card later">
+            <div className="card-head">
+              <h2>{next && !nextIsToday ? "Дараагийн өдрүүдэд" : "Ойрын үзлэгүүд"}</h2>
+              <Link href="/dashboard/viewings" className="small">Бүгдийг харах</Link>
+            </div>
+            {upcoming.length === 0 ? (
+              <p className="empty-line">
+                Ирэх 7 хоногт {next && !nextIsToday ? "өөр " : ""}товлосон үзлэг алга. <Link href="/dashboard/viewings?new=1">Үзлэг товлох</Link>
+              </p>
+            ) : (
+              <ul className="agenda stacked">
+                {upcoming.map((v) => (
+                  <li key={v.id}>
+                    <div className="agenda-body">
+                      <span className="agenda-date">{dateTime(v.at)}</span>
+                      <strong>{v.listingTitle}</strong>
+                      {v.clientName && <span className="muted">{v.clientName}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Where each listing is right now, in plain words. Each row opens the matching list. */}
+          {!empty && (
+            <section className="card">
+              <div className="card-head">
+                <h2>Зарууд хаана явна</h2>
+              </div>
+              <ul className="stock">
+                <StockRow status="draft" n={o.counts.draft} label="Ноорог" note={o.counts.draft ? "Дуусгаад «Нийтлэх» дарна уу" : "Дутуу зар алга"} />
+                <StockRow status="ready" n={o.counts.ready} label="Удахгүй нийтлэгдэнэ" note="Систем өөрөө нийтэлнэ" />
+                <StockRow status="posted" n={o.counts.posted} label="Facebook-т гарсан" note="Одоо харагдаж байгаа" />
+                <StockRow status="sold" n={o.counts.sold} label="Зарагдсан" note="Пост нь автоматаар устна" />
+              </ul>
+            </section>
           )}
-          <div className="pipeline-note">
-            <Icon name="money" />
-            <span>
-              Зарж буй байруудын нийт үнэ: <strong>{moneyShort(o.money.pipelineValue)}</strong>
-            </span>
-          </div>
-        </section>
-      </div>
 
-      <ShareTask s={o.sharing} />
-
-      {/* Where each listing is right now, in plain words. Each tile opens the matching list. */}
-      {!empty && (
-        <section className="status-tiles">
-          <Link href="/dashboard/listings?status=draft" className="status-tile s-draft">
-            <strong>{o.counts.draft}</strong>
-            <span>Ноорог</span>
-            <small>{o.counts.draft ? "Дуусгаад «Нийтлэх» дарна уу" : "Дутуу зар алга"}</small>
-          </Link>
-          <Link href="/dashboard/listings?status=ready" className="status-tile s-ready">
-            <strong>{o.counts.ready}</strong>
-            <span>Удахгүй нийтлэгдэнэ</span>
-            <small>Систем өөрөө нийтэлнэ</small>
-          </Link>
-          <Link href="/dashboard/listings?status=posted" className="status-tile s-posted">
-            <strong>{o.counts.posted}</strong>
-            <span>Facebook-т гарсан</span>
-            <small>Одоо харагдаж байгаа</small>
-          </Link>
-          <Link href="/dashboard/listings?status=sold" className="status-tile s-sold">
-            <strong>{o.counts.sold}</strong>
-            <span>Зарагдсан</span>
-            <small>Пост нь автоматаар устна</small>
-          </Link>
-        </section>
-      )}
-
-      <section className="kpis">
-        <Spot>
-          <Link href="/dashboard/clients" className="kpi">
-            <span className="kpi-label">Идэвхтэй үйлчлүүлэгч</span>
-            <strong><RollCount to={o.counts.openClients} mode="roll" duration={1.2} delay={0.08} /></strong>
-            <span className="kpi-sub">Энэ долоо хоногт +{o.counts.newClientsWeek}</span>
-          </Link>
-        </Spot>
-        <Spot>
-          <Link href="/dashboard/viewings" className="kpi">
-            <span className="kpi-label">Үзлэг (7 хоногт)</span>
-            <strong><RollCount to={o.counts.viewingsWeek} mode="roll" duration={1.2} delay={0.16} /></strong>
-            <span className="kpi-sub">Өнөөдөр {o.today.viewings.length}</span>
-          </Link>
-        </Spot>
-        <Spot>
-          <Link href="/dashboard/goal" className="kpi accent">
-            <span className="kpi-label">Энэ сарын шимтгэл</span>
-            {/* Money keeps the local counter: React Bits CountUp can't print "1,2 сая ₮". */}
-            <strong><CountUp value={o.money.commissionMonth} format={moneyShort} /></strong>
-            <span className="kpi-sub">
-              {o.money.commissionMonthUsd > 0 && <>+ {moneyShort(o.money.commissionMonthUsd, "USD")} · </>}
-              {o.money.goalMonth
-                ? `Зорилгын ${Math.floor((o.money.commissionMonth / o.money.goalMonth) * 100)}%`
-                : <>Энэ жил {moneyShort(o.money.commissionYear)} · {o.money.dealsYear} гэрээ</>}
-            </span>
-          </Link>
-        </Spot>
-      </section>
-
-      {o.recentListings.length > 0 && (
-        <section className="card">
-          <div className="card-head">
-            <h2>Сүүлд шинэчилсэн зарууд</h2>
-            <Link href="/dashboard/listings" className="muted small">Бүгдийг харах</Link>
-          </div>
-          {/* Expanding cards: on wide screens with a mouse, the hovered card widens and shows its photo. */}
-          <ul className="mini-listings">
-            {o.recentListings.map((l) => (
-              <li key={l.id}>
-                <Link href={`/dashboard/listings/${l.id}`}>
-                  {l.images[0] ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/api/uploads/${l.images[0]}`} alt="" />
-                  ) : (
-                    <span className="noimg-sm"><Icon name="building" /></span>
-                  )}
-                  <div>
-                    <strong>{l.title}</strong>
-                    <span className="muted small">{formatPrice(l.price, l.currency) || "Үнэ тодорхойгүй"}</span>
-                    <span className={`status s-${l.status}`}>{STATUS_LABEL[l.status]}</span>
-                  </div>
+          {!empty && (
+            <section className="card earn">
+              <h2>Энэ сарын шимтгэл</h2>
+              <p className="earn-sum">
+                {moneyShort(o.money.commissionMonth)}
+                {o.money.commissionMonthUsd > 0 && <> + {moneyShort(o.money.commissionMonthUsd, "USD")}</>}
+              </p>
+              <p className="small">
+                <Link href="/dashboard/goal">
+                  {o.money.goalMonth ? `Сарын зорилгын ${Math.floor((o.money.commissionMonth / o.money.goalMonth) * 100)}%` : "Сарын зорилго тавих"}
                 </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              </p>
+              <dl>
+                <div><dt>Энэ жил, {o.money.dealsYear} гэрээ</dt><dd>{moneyShort(o.money.commissionYear)}</dd></div>
+                <div><dt>Зарж буй байруудын нийт үнэ</dt><dd>{moneyShort(o.money.pipelineValue)}</dd></div>
+                <div><dt><Link href="/dashboard/clients">Идэвхтэй үйлчлүүлэгч</Link></dt><dd>{o.counts.openClients}</dd></div>
+                <div><dt><Link href="/dashboard/viewings">Үзлэг, 7 хоногт</Link></dt><dd>{o.counts.viewingsWeek}</dd></div>
+              </dl>
+            </section>
+          )}
+        </div>
+      </div>
     </div>
+  );
+}
+
+// The next place to be: the property's photo, and the time on a yellow plate like a house number.
+// `onDone` is only passed on the day itself; a viewing later in the week can't have happened yet.
+function NextViewing({ v, onDone }: { v: ViewingRow; onDone?: () => void }) {
+  return (
+    <section className={v.listingImage ? "next-up" : "next-up no-photo"} aria-label="Дараагийн үзлэг">
+      {v.listingImage && (
+        <Link href={`/dashboard/listings/${v.listingId}`} className="next-photo" tabIndex={-1} aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/uploads/${v.listingImage}`} alt="" />
+        </Link>
+      )}
+      <div className="next-body">
+        <p className="next-when">
+          <time dateTime={v.at} className="plate">{timeOf(v.at)}</time>
+          <span>Дараагийн үзлэг<strong>{dayLabel(v.at)}</strong></span>
+        </p>
+        <h2><Link href={`/dashboard/listings/${v.listingId}`}>{v.listingTitle}</Link></h2>
+        {v.listingPlace && <p className="next-place"><Icon name="map" size={18} /> {v.listingPlace}</p>}
+        {v.clientName && <p className="next-place"><Icon name="users" size={18} /> {v.clientName}</p>}
+        <div className="next-actions">
+          {v.clientPhone && <a className="btn next-call" href={`tel:${v.clientPhone}`}><Icon name="phone" /> {v.clientPhone}</a>}
+          {onDone
+            ? <button className="btn next-quiet" onClick={onDone}><Icon name="check" /> Болсон</button>
+            : <Link className="btn next-quiet" href="/dashboard/viewings">Үзлэгүүдээ харах</Link>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function StockRow({ status, n, label, note }: { status: Listing["status"]; n: number; label: string; note: string }) {
+  return (
+    <li>
+      <Link href={`/dashboard/listings?status=${status}`}>
+        <span className={`dot s-${status}`} />
+        <span className="stock-text"><strong>{label}</strong><small>{note}</small></span>
+        <span className="stock-n">{n}</span>
+      </Link>
+    </li>
   );
 }
 
 // Today's sharing: progress towards the daily goal and the listings to share next.
 function ShareTask({ s }: { s: Overview["sharing"] }) {
   const done = s.doneToday >= s.goal;
-  const pct = Math.min(100, Math.round((s.doneToday / s.goal) * 100));
   if (s.groups === 0 && s.next.length === 0 && s.doneToday === 0) {
     return (
       <section className="card share-task">
@@ -378,7 +380,7 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
         </div>
         <div className="share-task-side">
           <div className="share-meter" role="progressbar" aria-valuemin={0} aria-valuemax={s.goal} aria-valuenow={s.doneToday}>
-            <span style={{ width: `${pct}%` }} />
+            {Array.from({ length: s.goal }, (_, i) => <span key={i} className={i < s.doneToday ? "on" : ""} />)}
           </div>
           {s.next.length > 0 && (
             <Link href="/dashboard/share" className="btn primary sm"><Icon name="share" size={14} /> Одоо хуваалцах</Link>
@@ -400,7 +402,7 @@ function ShareTask({ s }: { s: Overview["sharing"] }) {
                   <strong>{l.title}</strong>
                   <small className="muted">{l.openGroups} группт хуваалцаагүй</small>
                 </span>
-                <span className="btn primary sm">Хуваалцах</span>
+                <span className="btn soft sm">Хуваалцах</span>
               </Link>
             </li>
           ))}

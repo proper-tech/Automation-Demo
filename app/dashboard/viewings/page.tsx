@@ -8,6 +8,7 @@ import { VIEWING_LABEL } from "@/lib/crmLabels";
 import { dayLabel, fromLocalInput, inDays, timeOf, toLocalInput } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
+import { Select } from "../../components/Select";
 import { LIMITS } from "@/lib/limits";
 
 export default function ViewingsPage() {
@@ -222,17 +223,15 @@ function NewViewing({
           <>
             <label className="field">
               <span>Аль байр?</span>
-              <select value={listingId} onChange={(e) => setListingId(e.target.value)} required>
-                <option value="">Сонгох…</option>
-                {listings.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-              </select>
+              <Select value={listingId} onChange={setListingId} options={listings.map((l) => ({ value: l.id, label: l.title }))} placeholder="Байр сонгох" required />
             </label>
             <label className="field">
               <span>Хэнд үзүүлэх?</span>
-              <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                <option value="">— Сонгоогүй —</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` (${c.phone})` : ""}</option>)}
-              </select>
+              <Select
+                value={clientId}
+                onChange={setClientId}
+                options={[{ value: "", label: "Сонгоогүй" }, ...clients.map((c) => ({ value: c.id, label: c.phone ? `${c.name} (${c.phone})` : c.name }))]}
+              />
             </label>
             <label className="field">
               <span>Хэзээ?</span>

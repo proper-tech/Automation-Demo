@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BotConfig, LIMITS, MenuItem, Provider } from "@/lib/botConfig";
 import { Icon, type IconName } from "../Icon";
@@ -8,6 +9,7 @@ import { Activity } from "./Activity";
 import { AiSetup } from "./AiSetup";
 import { api, explainError, json } from "./api";
 import { Sources } from "./Sources";
+import { Select } from "../../components/Select";
 import { TestChat } from "./TestChat";
 
 type PageSummary = {
@@ -30,9 +32,8 @@ type BotData = {
 
 type ServerInfo = {
   configured: boolean;
-  webhookUrl: string;
-  verifyTokenSet: boolean;
-  providers: { gemini: boolean; anthropic: boolean };
+  botReady: boolean;
+  admin?: object; // only sent to admins
 };
 
 type Msg = { ok: boolean; text: string } | null;
@@ -105,7 +106,6 @@ export default function BotPage() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
-  const [copied, setCopied] = useState(false);
   const [docs, setDocs] = useState(0); // attached documents
   const [open, setOpen] = useState<FeatureId | null>(null);
 
@@ -238,8 +238,6 @@ export default function BotPage() {
     }
   }
 
-  const webhookLocal = server?.webhookUrl.includes("localhost") || server?.webhookUrl.includes("127.0.0.1");
-
   const page = pages?.find((p) => p.id === pageId);
   const error = data?.lastError ? explainError(data.lastError) : null;
   const toggle = (id: FeatureId) => setOpen((o) => (o === id ? null : id));
@@ -262,13 +260,10 @@ export default function BotPage() {
 
       {msg && <p className={msg.ok ? "note ok-note" : "note err-note"}>{msg.text}</p>}
 
-      {server && (!server.verifyTokenSet || webhookLocal) && (
+      {server && !server.botReady && (
         <p className="note err-note">
-          Чатбот одоогоор мэдэгдэл хүлээн авах боломжгүй:{" "}
-          {!server.verifyTokenSet
-            ? "серверт FB_VERIFY_TOKEN тохируулаагүй байна."
-            : "апп localhost дээр ажиллаж байна, Facebook энд хүрч чадахгүй."}{" "}
-          Тохиргоогоо хадгалж болно, харин ажиллуулахын тулд админ <code>docs/chatbot-setup.md</code> дахь алхмуудыг хийнэ.
+          Чатбот одоогоор мессеж хүлээн авахгүй байна. Тохиргоогоо хадгалж болно.{" "}
+          {server.admin ? <Link href="/dashboard/system">Системийн тохиргоог шалгах</Link> : "Админд хандана уу."}
         </p>
       )}
 
@@ -282,7 +277,7 @@ export default function BotPage() {
             ингэснээр таныг байхгүй үед ч бот хариулна.
           </p>
           {server && !server.configured ? (
-            <p className="note err-note">Facebook апп тохируулаагүй байна. Эхлээд «Facebook пост» хуудасны тохиргоог хийнэ үү.</p>
+            <p className="note err-note">Facebook холболт бэлэн болоогүй байна. Админд хандана уу.</p>
           ) : (
             <a className="fb-btn" href={CONNECT_URL}>
               Facebook хуудсаа холбох
@@ -306,20 +301,15 @@ export default function BotPage() {
             )}
             <div className="bot-name">
               {pages.length > 1 ? (
-                <select
-                  value={pageId}
-                  onChange={(e) => {
-                    if (dirty && !confirm("Хадгалаагүй өөрчлөлт устана. Өөр хуудас руу шилжих үү?")) return;
-                    setPageId(e.target.value);
-                  }}
+                <Select
                   aria-label="Хуудас"
-                >
-                  {pages.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  value={pageId}
+                  onChange={(v) => {
+                    if (dirty && !confirm("Хадгалаагүй өөрчлөлт устана. Өөр хуудас руу шилжих үү?")) return;
+                    setPageId(v);
+                  }}
+                  options={pages.map((p) => ({ value: p.id, label: p.name }))}
+                />
               ) : (
                 <strong>{page?.name}</strong>
               )}
@@ -536,34 +526,6 @@ export default function BotPage() {
             </section>
           )}
         </>
-      )}
-
-      {server && (
-        <details className="manual">
-          <summary>Админы тохиргоо (нэг удаа)</summary>
-          <p className="muted small">
-            Meta dashboard → Webhooks → Page дээр доорх хаягийг бүртгүүлж, <code>feed</code>, <code>messages</code>,{" "}
-            <code>messaging_postbacks</code> талбаруудыг асаана. Дэлгэрэнгүй: <code>docs/chatbot-setup.md</code>
-          </p>
-          <div className="copy">
-            <code>{server.webhookUrl}</code>
-            <button
-              className="ghost"
-              onClick={() => {
-                navigator.clipboard?.writeText(server.webhookUrl).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                });
-              }}
-            >
-              {copied ? "Хуулсан ✓" : "Хуулах"}
-            </button>
-          </div>
-          <p className="muted small">
-            Verify token: {server.verifyTokenSet ? "тохируулсан ✓" : "тохируулаагүй ✗"} · AI:{" "}
-            {[server.providers.gemini && "Gemini", server.providers.anthropic && "Claude"].filter(Boolean).join(", ") || "тохируулаагүй ✗"}
-          </p>
-        </details>
       )}
     </div>
   );

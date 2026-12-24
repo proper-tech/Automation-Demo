@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAgent } from "../AgentContext";
 import { LIMITS } from "@/lib/limits";
+import { Select } from "../../components/Select";
 
 type Page = {
   id: string;
@@ -21,20 +24,18 @@ type ScheduledPost = {
 
 type Result = { pageName: string; ok: boolean; text: string; url?: string };
 
-type AuthConfig = { configured: boolean; redirectUri: string; scopes: string[] };
+type AuthConfig = { configured: boolean };
 
 const TOKEN_KEY = "fbpp.userToken";
 
 const AUTH_ERRORS: Record<string, string> = {
-  not_configured: "Facebook Login тохируулаагүй байна. Доорх тохиргооны алхмуудыг хийнэ үү.",
+  not_configured: "Facebook холболт бэлэн болоогүй байна. Админд хандана уу.",
   denied: "Та Facebook дээр зөвшөөрөл өгөөгүй тул холбогдсонгүй.",
   state: "Нэвтрэлт баталгаажсангүй (хугацаа дууссан байж магадгүй). Дахин оролдоно уу.",
   exchange:
-    "Facebook-ээс токен авч чадсангүй. App ID, App Secret болон Redirect URI тохиргоогоо шалгана уу.",
+    "Facebook-ээс токен авч чадсангүй. Дахин оролдоод болохгүй бол админд хандана уу.",
   facebook: "Facebook нэвтрэлтийн үед алдаа гарлаа. Дахин оролдоно уу.",
 };
-
-const ENV_SAMPLE = "FB_APP_ID=таны_app_id\nFB_APP_SECRET=таны_app_secret";
 
 async function api<T>(url: string, init: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -57,6 +58,7 @@ function formatTime(t?: number | string) {
 }
 
 export default function Home() {
+  const admin = useAgent()?.role === "admin";
   // Token & pages
   const [token, setToken] = useState("");
   const [remember, setRemember] = useState(false);
@@ -67,7 +69,6 @@ export default function Home() {
   const [tokenMsg, setTokenMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
-  const [copied, setCopied] = useState("");
 
   // Composer
   const [message, setMessage] = useState("");
@@ -219,16 +220,6 @@ export default function Home() {
     setResults([]);
     setTokenMsg(null);
     persistToken("", false);
-  }
-
-  async function copyText(text: string, key: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      setTimeout(() => setCopied(""), 1500);
-    } catch {
-      /* clipboard unavailable */
-    }
   }
 
   async function exchangeToken() {
@@ -428,53 +419,10 @@ export default function Home() {
           </>
         ) : (
           config && (
-            <div className="setup">
-              <p>
-                <strong>Facebook холболт хараахан тохируулагдаагүй байна.</strong> Энэ тохиргоог платформын
-                админ нэг л удаа хийнэ. Агентууд үүнийг хийх шаардлагагүй: тохируулсны дараа тэд зөвхөн
-                «Facebook-ээр нэвтрэх» товч дарна.
-              </p>
-              <details className="manual">
-              <summary>Админд зориулсан тохиргооны заавар</summary>
-              <ol>
-                <li>
-                  <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">
-                    developers.facebook.com/apps
-                  </a>{" "}
-                  дээр <b>Create App</b> дарж апп үүсгэнэ.
-                </li>
-                <li>
-                  Апп дээрээ <b>Facebook Login</b> бүтээгдэхүүнийг нэмнэ. Түүний <b>Settings</b> доторх{" "}
-                  <b>Valid OAuth Redirect URIs</b> талбарт дараах хаягийг оруулна (localhost дээр Development
-                  горимд автоматаар зөвшөөрөгддөг):
-                  <div className="copy">
-                    <code>{config.redirectUri}</code>
-                    <button className="ghost" onClick={() => copyText(config.redirectUri, "uri")}>
-                      {copied === "uri" ? "Хуулсан ✓" : "Хуулах"}
-                    </button>
-                  </div>
-                </li>
-                <li>
-                  <b>App settings → Basic</b> хэсгээс <b>App ID</b>, <b>App Secret</b>-ээ авна.
-                </li>
-                <li>
-                  Төслийн үндсэн хавтсанд <code>.env.local</code> файл үүсгээд дараахыг бичнэ:
-                  <div className="copy">
-                    <pre>{ENV_SAMPLE}</pre>
-                    <button className="ghost" onClick={() => copyText(ENV_SAMPLE, "env")}>
-                      {copied === "env" ? "Хуулсан ✓" : "Хуулах"}
-                    </button>
-                  </div>
-                </li>
-                <li>
-                  Серверээ дахин асаагаад (<code>npm run dev</code>) энэ хуудсыг шинэчилнэ.
-                </li>
-              </ol>
-              <p className="muted small">
-                Нэвтрэх үед авах эрхүүд: {config.scopes.map((s) => <code key={s}>{s}</code>)}
-              </p>
-              </details>
-            </div>
+            <p className="note err-note">
+              Facebook холболт бэлэн болоогүй байна.{" "}
+              {admin ? <Link href="/dashboard/system">Системийн тохиргоог шалгах</Link> : "Админд хандана уу."}
+            </p>
           )
         )}
 
@@ -486,7 +434,8 @@ export default function Home() {
           </p>
         )}
 
-        {!me && (
+        {/* Pasting a token by hand is for the admin's own tests. */}
+        {!me && admin && (
           <details className="manual">
             <summary>Токеноо гараар оруулах</summary>
             <p className="muted small">
@@ -688,19 +637,15 @@ export default function Home() {
             <span className="step">4</span> Хуваарьт постууд
           </h2>
           <div className="row">
-            <select
+            <Select
+              aria-label="Хуудас"
               value={schedPageId}
-              onChange={(e) => {
-                setSchedPageId(e.target.value);
+              onChange={(v) => {
+                setSchedPageId(v);
                 setScheduled([]);
               }}
-            >
-              {pages.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              options={pages.map((p) => ({ value: p.id, label: p.name }))}
+            />
             <button className="ghost" onClick={() => loadScheduled()} disabled={loadingSched}>
               {loadingSched ? "Ачаалж байна…" : "Шинэчлэх"}
             </button>
