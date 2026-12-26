@@ -108,7 +108,9 @@ export default function PrivacyPage() {
           <h2>5. Хамгаалалт</h2>
           <p>
             Холболтыг HTTPS-ээр хамгаална. Facebook хуудасны токен болон AI түлхүүрүүдийг серверт AES-256-GCM-ээр шифрлэнэ. Агент бүр
-            зөвхөн өөрийн холбосон хуудас, өөрийн мэдээлэлд хандана.
+            зөвхөн өөрийн холбосон хуудас, өөрийн мэдээлэлд хандана. Агент салбарт харьяалагддаг бол тухайн салбарын брокер түүний
+            нийтлэгдэх зар, ажлын үр дүнгийн тоог (гэрээ, шимтгэл, үзлэг, шинэ үйлчлүүлэгчийн тоо) харна. Үйлчлүүлэгчийн нэр, утас, яриа
+            брокерт харагдахгүй.
           </p>
 
           <h2>6. Мэдээллээ устгуулах</h2>
@@ -217,7 +219,9 @@ export default function PrivacyPage() {
           <h2>5. Security</h2>
           <p>
             Connections use HTTPS. Facebook Page tokens and AI keys on our server are encrypted with AES-256-GCM. Each agent can reach
-            only the Pages they connected and their own records.
+            only the Pages they connected and their own records. If an agent belongs to a branch, that branch’s broker can see the
+            agent’s active listings and result totals (deals, commission, viewings, number of new clients). Brokers cannot see client
+            names, phone numbers or conversations.
           </p>
 
           <h2>6. Deleting your data</h2>

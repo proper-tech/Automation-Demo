@@ -27,6 +27,8 @@ const NAV_RESULTS: typeof NAV = [
   { href: "/dashboard/progress", label: "Зарын явц", icon: "pulse" },
   { href: "/dashboard/stats", label: "Статистик", icon: "chart" },
 ];
+// Brokers, and admins who belong to a branch (managedBranch in lib/session.ts).
+const NAV_BRANCH: typeof NAV = [{ href: "/dashboard/branch", label: "Миний салбар", icon: "branch" }];
 // Set up once, opened rarely: folded away so the daily entries fit on a laptop screen.
 const NAV_BOTTOM: typeof NAV = [
   { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
@@ -55,6 +57,7 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
   const router = useRouter();
   const admin = agent.role === "admin";
   const adminView = admin && !asAgent;
+  const seesBranch = agent.role !== "agent" && agent.branchId !== null;
   // Login always leads to /dashboard, which is an agent's day. An admin's start page is the agent list.
   const toAdminHome = adminView && path === "/dashboard";
   useEffect(() => {
@@ -136,7 +139,7 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
               <>
                 <nav className="side-nav">{NAV.map(link)}</nav>
                 <span className="side-group">Миний үр дүн</span>
-                <nav className="side-nav">{NAV_RESULTS.map(link)}</nav>
+                <nav className="side-nav">{(seesBranch ? [...NAV_BRANCH, ...NAV_RESULTS] : NAV_RESULTS).map(link)}</nav>
                 <button className="side-link side-more" onClick={() => setMoreOpen(!showOthers)} aria-expanded={showOthers}>
                   <Icon name="chevron" /> <span>Бусад</span>
                 </button>
