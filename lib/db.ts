@@ -30,12 +30,31 @@ CREATE TABLE IF NOT EXISTS agents (
   id text PRIMARY KEY,
   name text NOT NULL,
   email text NOT NULL UNIQUE,
-  role text NOT NULL DEFAULT 'agent' CHECK (role IN ('admin', 'agent')),
+  role text NOT NULL DEFAULT 'agent' CHECK (role IN ('admin', 'broker', 'agent')),
   phone text NOT NULL DEFAULT '',
   agency text NOT NULL DEFAULT '',
   password_hash text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Offices. An agent belongs to one branch or none; a broker sees the results of their own branch.
+CREATE TABLE IF NOT EXISTS branches (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS branches_name ON branches (lower(name));
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS branch_id text REFERENCES branches (id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS agents_branch ON agents (branch_id);
+-- Databases made before brokers existed only allow admin and agent.
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'agents'::regclass AND conname = 'agents_role_check' AND pg_get_constraintdef(oid) LIKE '%broker%'
+  ) THEN
+    ALTER TABLE agents DROP CONSTRAINT IF EXISTS agents_role_check;
+    ALTER TABLE agents ADD CONSTRAINT agents_role_check CHECK (role IN ('admin', 'broker', 'agent'));
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash text PRIMARY KEY,
   agent_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,

@@ -9,6 +9,7 @@ export const LIMITS = {
   passwordMax: 15,
   phone: 20,
   agency: 60,
+  branchName: 60,
 
   // Listings
   title: 150,

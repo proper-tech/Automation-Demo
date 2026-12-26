@@ -12,8 +12,9 @@ const scrypt = promisify(crypto.scrypt) as (pw: string, salt: string, len: numbe
 export const SESSION_COOKIE = "agent_session";
 const SESSION_DAYS = 30;
 
-// "admin" runs the service (invites, roles, system setup); "agent" does the daily work.
-export const ROLES = ["admin", "agent"] as const;
+// "admin" runs the service (invites, roles, system setup); "agent" does the daily work;
+// "broker" is an agent who also sees the results of their branch (lib/branches.ts).
+export const ROLES = ["admin", "broker", "agent"] as const;
 export type Role = (typeof ROLES)[number];
 
 export type Agent = {
@@ -25,6 +26,7 @@ export type Agent = {
   passwordHash: string;
   createdAt: string;
   role: Role;
+  branchId: string | null;
 };
 export type PublicAgent = Omit<Agent, "passwordHash" | "role"> & { role: Role };
 
@@ -55,21 +57,34 @@ export function isFixedAdmin(agent: { email: string }) {
 }
 
 export const roleOf = (agent: { email: string; role: Role }): Role =>
-  isFixedAdmin(agent) || agent.role === "admin" ? "admin" : "agent";
+  isFixedAdmin(agent) ? "admin" : agent.role;
 export const isAdmin = (agent: { email: string; role: Role }) => roleOf(agent) === "admin";
 
-// Gives another account a role. Both accounts are locked while the rules are checked, so two admins
+// The branch whose results this person may see: brokers, and admins who put themselves in a branch.
+export const managedBranch = (agent: { email: string; role: Role; branchId: string | null }) =>
+  roleOf(agent) === "agent" ? null : agent.branchId;
+
+// Changes an account's role, branch or both. The accounts are locked while the rules are checked, so two admins
 // changing each other at the same moment can't leave the service without one.
-export function setRole(actorId: string, id: string, role: Role) {
+export function setAccess(actorId: string, id: string, change: { role?: Role; branchId?: string | null }) {
   return tx(async (q) => {
     const rows = (await q(`SELECT * FROM agents WHERE id IN ($1, $2) ORDER BY id FOR UPDATE`, [actorId, id])).map((r) => toObject<Agent>(r));
     const actor = rows.find((a) => a.id === actorId);
     if (!actor || !isAdmin(actor)) throw new AuthError("Та админ биш байна");
-    if (id === actorId) throw new AuthError("Өөрийн эрхийг өөрчлөх боломжгүй. Өөр админаас хүснэ үү.");
     const target = rows.find((a) => a.id === id);
     if (!target) throw new AuthError("Агент олдсонгүй");
-    if (role === "agent" && isFixedAdmin(target)) throw new AuthError("Энэ хүний админ эрх серверийн ADMIN_EMAILS тохиргоонд бичигдсэн тул эндээс хасах боломжгүй");
-    return toObject<Agent>((await patch(q, "agents", { id }, { role }))!);
+    if (change.role !== undefined) {
+      if (id === actorId) throw new AuthError("Өөрийн эрхийг өөрчлөх боломжгүй. Өөр админаас хүснэ үү.");
+      if (change.role !== "admin" && isFixedAdmin(target)) throw new AuthError("Энэ хүний админ эрх серверийн ADMIN_EMAILS тохиргоонд бичигдсэн тул эндээс хасах боломжгүй");
+    }
+    if (change.branchId && (await q(`SELECT 1 FROM branches WHERE id = $1 FOR SHARE`, [change.branchId])).length === 0) {
+      throw new AuthError("Салбар олдсонгүй");
+    }
+    const next = { ...target, ...change };
+    if (roleOf(next) === "broker" && !next.branchId) {
+      throw new AuthError(change.role ? "Эхлээд салбарыг нь сонгоно уу. Брокер зөвхөн өөрийн салбарыг харна." : "Брокер заавал салбартай байна. Эхлээд эрхийг нь өөрчилнө үү.");
+    }
+    return toObject<Agent>((await patch(q, "agents", { id }, change))!);
   });
 }
 

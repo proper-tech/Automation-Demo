@@ -1177,6 +1177,12 @@ input[type="tel"] { width: 100%; font: inherit; color: var(--text); border: 1px 
 
 /* ---- Roles ---- */
 .agent-rows .agent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-rows .agent-access { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-access .select { width: 190px; }
+.branch-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.branch-form .field { flex: 1 1 240px; margin: 0; }
+.branch-table { min-width: 820px; }
+.branch-table thead th { vertical-align: bottom; }
 .sys-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
 .side-switch { width: 100%; margin-top: 12px; background: none; color: var(--accent); border: 1px solid var(--line); font-size: 16px; }
 .side-switch:hover { background: var(--accent-soft); }

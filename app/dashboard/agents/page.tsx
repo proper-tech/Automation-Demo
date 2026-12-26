@@ -3,18 +3,23 @@
 import { useEffect, useState } from "react";
 import { LIMITS } from "@/lib/limits";
 import { dateTime } from "@/lib/format";
+import { Select, toOptions } from "../../components/Select";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 
-type Role = "admin" | "agent";
-type AgentRow = { id: string; name: string; email: string; phone: string; role: Role; locked: "self" | "fixed" | null; listings: number };
-type Data = { agents: AgentRow[]; invites: { email: string; expiresAt: string }[] };
+type Role = "admin" | "broker" | "agent";
+const ROLE_LABEL: Record<Role, string> = { agent: "Агент", broker: "Брокер", admin: "Админ" };
+type AgentRow = { id: string; name: string; email: string; phone: string; role: Role; branchId: string | null; locked: "self" | "fixed" | null; listings: number };
+type Branch = { id: string; name: string; agents: number };
+type Data = { agents: AgentRow[]; branches: Branch[]; invites: { email: string; expiresAt: string }[] };
 type Made = { kind: "invite" | "reset"; email: string; url: string; expiresAt: string };
 
-// Admins only. Changes roles, and makes the one-time links that let a paid agent in, or back in.
+// Admins only. Sets up branches, changes roles, and makes the one-time links that let a paid agent in, or back in.
 export default function AgentsPage() {
   const [data, setData] = useState<Data | null>(null);
   const [email, setEmail] = useState("");
+  const [branchName, setBranchName] = useState("");
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState("");
@@ -48,24 +53,42 @@ export default function AgentsPage() {
     setBusy(false);
   }
 
-  async function changeRole(a: AgentRow) {
-    const role: Role = a.role === "admin" ? "agent" : "admin";
-    const question = role === "admin"
-      ? `${a.name}-г админ болгох уу? Агент урих, эрх өөрчлөх, нууц үг сэргээх боломжтой болно.`
-      : `${a.name}-ийн админ эрхийг хасах уу? Зөвхөн өөрийн зар, үйлчлүүлэгчээ харна.`;
-    if (!window.confirm(question)) return;
+  // One change on the server, then the lists again.
+  async function send(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
     setBusy(true);
     setErr("");
+    let ok = false;
     try {
-      const r = await fetch(`/api/agents/${a.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role }) });
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
+      ok = true;
       await load();
     } catch (e) {
       setErr((e as Error).message);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
     setBusy(false);
+    return ok;
+  }
+
+  function changeRole(a: AgentRow, role: Role) {
+    const question = role === "admin"
+      ? `${a.name}-г админ болгох уу? Агент урих, эрх өөрчлөх, нууц үг сэргээх боломжтой болно.`
+      : role === "broker"
+        ? `${a.name}-г брокер болгох уу? Салбарынхаа бүх агентын үр дүн, зарыг харна.`
+        : `${a.name}-г агент болгох уу? Зөвхөн өөрийн зар, үйлчлүүлэгчээ харна.`;
+    if (window.confirm(question)) send(`/api/agents/${a.id}`, "PATCH", { role });
+  }
+
+  async function addBranch(e: React.FormEvent) {
+    e.preventDefault();
+    if (await send("/api/branches", "POST", { name: branchName })) setBranchName("");
+  }
+
+  async function saveBranchName(e: React.FormEvent) {
+    e.preventDefault();
+    if (editing && (await send(`/api/branches/${editing.id}`, "PATCH", { name: editing.name }))) setEditing(null);
   }
 
   if (!data) return err ? <div className="page narrow"><p className="note err-note">{err}</p></div> : <Loading rows={2} narrow />;
@@ -118,6 +141,45 @@ export default function AgentsPage() {
       </form>
 
       <section className="card">
+        <h2>Салбарууд</h2>
+        <form className="branch-form" onSubmit={addBranch}>
+          <label className="field">
+            <span>Шинэ салбарын нэр</span>
+            <input type="text" value={branchName} onChange={(e) => setBranchName(e.target.value)} maxLength={LIMITS.branchName} required />
+          </label>
+          <button className="btn ghost" disabled={busy}><Icon name="plus" /> Салбар нэмэх</button>
+        </form>
+        {data.branches.length > 0 && (
+          <ul className="agent-rows invites-head">
+            {data.branches.map((b) => (
+              <li key={b.id}>
+                {editing?.id === b.id ? (
+                  <form className="branch-form" onSubmit={saveBranchName}>
+                    <label className="field">
+                      <span>Салбарын нэр</span>
+                      <input type="text" value={editing.name} onChange={(e) => setEditing({ id: b.id, name: e.target.value })} maxLength={LIMITS.branchName} autoFocus required />
+                    </label>
+                    <button className="btn primary" disabled={busy}>Хадгалах</button>
+                    <button type="button" className="btn ghost" onClick={() => setEditing(null)}>Болих</button>
+                  </form>
+                ) : (
+                  <>
+                    <div><strong>{b.name}</strong><span className="muted">{b.agents} агент</span></div>
+                    <div className="agent-actions">
+                      <button className="btn-sm" disabled={busy} onClick={() => setEditing({ id: b.id, name: b.name })}><Icon name="edit" size={16} /> Нэр засах</button>
+                      {b.agents === 0 && (
+                        <button className="btn-sm" disabled={busy} onClick={() => window.confirm(`«${b.name}» салбарыг устгах уу?`) && send(`/api/branches/${b.id}`, "DELETE")}><Icon name="trash" size={16} /> Устгах</button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card">
         <h2>Бүртгэлтэй агентууд</h2>
         <p className="muted">Нууц үгээ мартсан хүнд холбоос илгээхийн өмнө бүртгэлтэй утас руу нь залгаж, өөрөө мөн эсэхийг шалгаарай.</p>
         <ul className="agent-rows">
@@ -125,16 +187,23 @@ export default function AgentsPage() {
             <li key={a.id}>
               <div>
                 <strong>
-                  {a.name}{a.locked === "self" && " (та)"} <span className={a.role === "admin" ? "badge st-won" : "badge"}>{a.role === "admin" ? "Админ" : "Агент"}</span>
+                  {a.name}{a.locked === "self" && " (та)"} <span className={a.role === "agent" ? "badge" : "badge st-won"}>{ROLE_LABEL[a.role]}</span>
                 </strong>
                 <span className="muted">{a.email}{a.phone && `, ${a.phone}`}</span>
                 <span className="muted small">
                   {a.listings} идэвхтэй зар{a.locked === "fixed" && ". Админ эрх серверийн тохиргоонд бичигдсэн."}
                 </span>
               </div>
-              <div className="agent-actions">
+              <div className="agent-access">
+                {data.branches.length > 0 && (
+                  <Select
+                    aria-label={`${a.name}: салбар`} value={a.branchId ?? ""} disabled={busy}
+                    options={[{ value: "", label: "Салбаргүй" }, ...data.branches.map((b) => ({ value: b.id, label: b.name }))]}
+                    onChange={(branchId) => send(`/api/agents/${a.id}`, "PATCH", { branchId: branchId || null })}
+                  />
+                )}
                 {!a.locked && (
-                  <button className="btn-sm" disabled={busy} onClick={() => changeRole(a)}>{a.role === "admin" ? "Агент болгох" : "Админ болгох"}</button>
+                  <Select aria-label={`${a.name}: эрх`} value={a.role} disabled={busy} options={toOptions(ROLE_LABEL)} onChange={(role) => changeRole(a, role)} />
                 )}
                 <button className="btn-sm" disabled={busy} onClick={() => make({ kind: "reset", agentId: a.id })}><Icon name="key" size={16} /> Нууц үг сэргээх</button>
               </div>

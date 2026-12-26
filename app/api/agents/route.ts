@@ -1,7 +1,8 @@
 import { createInvite, createReset, pendingInvites } from "@/lib/accessLinks";
+import { listBranches } from "@/lib/branches";
 import { AuthError, isFixedAdmin, listAgents, requireAdmin, roleOf } from "@/lib/session";
 
-// GET → every agent and the invites still waiting (admins only)
+// GET → every agent, the branches and the invites still waiting (admins only)
 export async function GET() {
   const admin = await requireAdmin();
   if (admin instanceof Response) return admin;
@@ -11,11 +12,12 @@ export async function GET() {
     email: a.email,
     phone: a.phone,
     role: roleOf(a),
+    branchId: a.branchId,
     // Roles the page must not offer to change: yourself, and admins set on the server.
     locked: a.id === admin.id ? "self" : isFixedAdmin(a) ? "fixed" : null,
     listings: a.listings,
   }));
-  return Response.json({ agents, invites: await pendingInvites() });
+  return Response.json({ agents, branches: await listBranches(), invites: await pendingInvites() });
 }
 
 // POST { kind: "invite", email } or { kind: "reset", agentId } → { token, email, expiresAt }
