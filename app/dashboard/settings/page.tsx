@@ -57,7 +57,7 @@ export default function SettingsPage() {
         <h2 className="span-all">Профайл</h2>
         <label className="field"><span>Нэр</span><input type="text" value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} maxLength={LIMITS.agentName} required /></label>
         <label className="field"><span>Утас</span><input type="text" inputMode="tel" value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} maxLength={LIMITS.phone} /></label>
-        <label className="field"><span>Компани</span><input type="text" value={p.agency} onChange={(e) => setP({ ...p, agency: e.target.value })} maxLength={LIMITS.agency} /></label>
+        <label className="field"><span>Оффис</span><input type="text" value={p.agency} onChange={(e) => setP({ ...p, agency: e.target.value })} maxLength={LIMITS.agency} /></label>
         <label className="field"><span>Имэйл (нэвтрэх нэр)</span><input type="text" value={agent?.email ?? ""} disabled /></label>
         <div className="modal-actions span-all"><button className="btn primary" disabled={busy}>Хадгалах</button></div>
       </form>

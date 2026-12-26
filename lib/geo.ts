@@ -24,7 +24,7 @@ const CENTRES: Record<string, Point> = {
   "Багануур": { lat: 47.79, lng: 108.36 },
   "Багахангай": { lat: 47.36, lng: 107.48 },
 };
-const OUTER: [string, RegExp][] = [["Налайх", /налайх|nalaikh/i], ["Багануур", /багануур|baganuur/i], ["Багахангай", /багахангай|bagakhangai/i]];
+export const OUTER: [string, RegExp][] = [["Налайх", /налайх|nalaikh/i], ["Багануур", /багануур|baganuur/i], ["Багахангай", /багахангай|bagakhangai/i]];
 
 export function startPoint(district: string): Point {
   const name = coveredDistrict(district) ?? OUTER.find(([, re]) => re.test(district))?.[0];

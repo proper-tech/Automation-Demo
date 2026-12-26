@@ -121,7 +121,7 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
         </header>
         <aside className={open ? "sidebar open" : "sidebar"}>
           <div className="brand">
-            <Logo sub={agent.agency || "Үл хөдлөх хөрөнгө"} />
+            <Logo sub="Үл хөдлөх хөрөнгө" />
           </div>
           {!adminView && (
             <Link href="/dashboard/listings/new" className="side-cta">
@@ -154,6 +154,7 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
               <span className="avatar-sm">{initials}</span>
               <div className="me-info">
                 <strong>{agent.name}</strong>
+                {agent.agency && <span style={{ whiteSpace: "normal" }}>Оффис: {agent.agency}</span>}
                 <span>{agent.email}</span>
               </div>
             </div>

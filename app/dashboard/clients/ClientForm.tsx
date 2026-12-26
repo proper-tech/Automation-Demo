@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Client } from "@/lib/crm";
-import { NEED_LABEL, SOURCES, STAGE_LABEL } from "@/lib/crmLabels";
+import { NEED_LABEL, shownStage, SOURCES, STAGE_LABEL, STAGES } from "@/lib/crmLabels";
 import { fromLocalInput, inDays, moneyShort, toLocalInput } from "@/lib/format";
 import { PROPERTY_LABEL } from "@/lib/postText";
 import { LIMITS } from "@/lib/limits";
@@ -21,7 +21,7 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
     budget: client?.budget != null ? String(client.budget) : "",
     district: client?.district ?? "",
     rooms: client?.rooms != null ? String(client.rooms) : "",
-    stage: client?.stage ?? "new",
+    stage: shownStage(client?.stage ?? "new"),
     source: client?.source ?? "",
     nextFollowUp: toLocalInput(client ? client.nextFollowUp : inDays(1)),
     note: "",
@@ -96,8 +96,8 @@ export default function ClientForm({ client, onSaved, onCancel }: Props) {
         <input type="text" inputMode="numeric" value={f.rooms} onChange={set("rooms")} maxLength={LIMITS.rooms} />
       </label>
       <label className="field">
-        <span>Үе шат</span>
-        <Select value={f.stage} onChange={(stage) => setF((x) => ({ ...x, stage }))} options={toOptions(STAGE_LABEL)} />
+        <span>Төлөв</span>
+        <Select value={f.stage} onChange={(stage) => setF((x) => ({ ...x, stage }))} options={STAGES.map((s) => ({ value: s, label: STAGE_LABEL[s] }))} />
       </label>
       <label className="field">
         <span>Хаанаас ирсэн</span>

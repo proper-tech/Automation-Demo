@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { BotConfig } from "@/lib/botConfig";
+import type { Card } from "@/lib/botSearch";
 import { api, explainError, json } from "./api";
 
-type Line = { who: "me" | "bot" | "err"; text: string };
+type Line = { who: "me" | "bot" | "err"; text: string; cards?: Card[] };
 
 // Ask the AI a question with the settings on screen, saved or not. Nothing goes to Facebook.
 export function TestChat({ pageId, config, credits }: { pageId: string; config: BotConfig; credits: number }) {
@@ -20,8 +21,8 @@ export function TestChat({ pageId, config, credits }: { pageId: string; config: 
     setBusy(true);
     setLines((l) => [...l.slice(-6), { who: "me", text: q }]);
     try {
-      const r = await api<{ reply: string }>("/api/bot/test", json("POST", { pageId, config, text: q }));
-      setLines((l) => [...l, { who: "bot", text: r.reply }]);
+      const r = await api<{ reply: string; cards: Card[] }>("/api/bot/test", json("POST", { pageId, config, text: q }));
+      setLines((l) => [...l, { who: "bot", text: r.reply, cards: r.cards }]);
     } catch (e) {
       setLines((l) => [...l, { who: "err", text: explainError((e as Error).message).text }]);
     } finally {
@@ -39,15 +40,27 @@ export function TestChat({ pageId, config, credits }: { pageId: string; config: 
       {(lines.length > 0 || busy) && (
         <div className="test-lines" aria-live="polite">
           {lines.map((l, i) => (
-            <p key={i} className={`bubble ${l.who}`}>
-              {l.text}
-            </p>
+            <Fragment key={i}>
+              <p className={`bubble ${l.who}`}>{l.text}</p>
+              {l.cards && l.cards.length > 0 && (
+                <div className="test-cards">
+                  {l.cards.map((c) => (
+                    <a key={c.url} href={c.url} target="_blank" rel="noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {c.image ? <img src={c.image} alt="" /> : <span className="no-photo">Зураггүй</span>}
+                      <strong>{c.title}</strong>
+                      <span>{c.subtitle}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </Fragment>
           ))}
           {busy && <p className="bubble bot">…</p>}
         </div>
       )}
       <form className="key-row" onSubmit={ask}>
-        <input type="text" maxLength={500} placeholder="Жишээ: hurgelt hed ve?" aria-label="Туршилтын асуулт" value={text} onChange={(e) => setText(e.target.value)} />
+        <input type="text" maxLength={500} placeholder={config.listingsEnabled ? "Жишээ: hotiin tov 100-500 say bair" : "Жишээ: hurgelt hed ve?"} aria-label="Туршилтын асуулт" value={text} onChange={(e) => setText(e.target.value)} />
         <button className="ghost" disabled={busy || !text.trim()}>
           Асуух
         </button>

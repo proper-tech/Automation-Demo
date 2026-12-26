@@ -432,6 +432,13 @@ export default function BotPage() {
                 Бэлэн загвар оруулах
               </button>
             )}
+            <div className="bot-option">
+              <div>
+                <span className="bot-label">Байр хайж байгаа хүнд зар илгээх</span>
+                <p className="muted small">«Хан-Уулд 3 өрөө, 300 сая хүртэл» гэж бичвэл таны нийтэлсэн болон удахгүй нийтлэгдэх заруудаас тохирох 5-ыг илгээнэ. 5 зар олдохгүй бол хамгийн ойролцоо 3 хүртэл зарыг ялгаатай нь нэмнэ. Ноорог, зарагдсан зар орохгүй.</p>
+              </div>
+              <Switch on={config.listingsEnabled} onChange={(v) => set("listingsEnabled", v)} label="Байр хайж байгаа хүнд зар илгээх" />
+            </div>
             <Sources
               key={`docs-${pageId}`}
               pageId={pageId}

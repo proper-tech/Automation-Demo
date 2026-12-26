@@ -1,4 +1,5 @@
 import { after, NextRequest } from "next/server";
+import { appOrigin } from "@/lib/auth";
 import { handleWebhook } from "@/lib/bot";
 import { validFacebookSignature } from "@/lib/crypto";
 
@@ -29,6 +30,7 @@ export async function POST(req: NextRequest) {
     return new Response("Bad request", { status: 400 });
   }
   // Answer Facebook immediately; do the work afterwards (it retries slow endpoints).
-  after(() => handleWebhook(body as Parameters<typeof handleWebhook>[0]).catch((err) => console.error("[webhook]", err)));
+  const base = appOrigin(req);
+  after(() => handleWebhook(body as Parameters<typeof handleWebhook>[0], base).catch((err) => console.error("[webhook]", err)));
   return new Response("EVENT_RECEIVED", { status: 200 });
 }

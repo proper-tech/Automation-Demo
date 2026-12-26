@@ -181,7 +181,7 @@ async function gemini(ai: AiAccess, system: string, turns: ChatTurn[], x: Extras
     })),
     generationConfig: {
       maxOutputTokens: x.maxTokens ?? MAX_TOKENS,
-      ...(x.schema && { responseFormat: { text: { mimeType: "application/json", schema: x.schema } } }),
+      ...(x.schema && { responseMimeType: "application/json", responseJsonSchema: x.schema }),
     },
   }, x.signal);
   // Google closes older models to new API keys (404): use the current default instead of going silent.
@@ -247,9 +247,9 @@ export function generateReply(ai: AiAccess, system: string, history: ChatTurn[],
 
 // One question answered as JSON in the given shape. Agents can pick any model, and some don't take a schema
 // or photos: then it is asked again without them. The shape is also in the instructions, so it still answers in JSON.
-export async function generateJson(ai: AiAccess, system: string, schema: Record<string, unknown>, text: string, images: string[] = []) {
+export async function generateJson(ai: AiAccess, system: string, schema: Record<string, unknown>, text: string, images: string[] = [], timeoutMs = JSON_TIMEOUT_MS) {
   const instructions = `${system}\n\nAnswer with one JSON object and nothing else, matching this JSON Schema:\n${JSON.stringify(schema)}`;
-  const base: Extras = { maxTokens: JSON_MAX_TOKENS, signal: AbortSignal.timeout(JSON_TIMEOUT_MS) };
+  const base: Extras = { maxTokens: JSON_MAX_TOKENS, signal: AbortSignal.timeout(timeoutMs) };
   const tries: Extras[] = [{ ...base, images, schema }, { ...base, images }, ...(images.length ? [base] : [])];
   for (let i = 0; ; i++) {
     try {

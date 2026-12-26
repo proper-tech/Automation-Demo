@@ -48,6 +48,10 @@ async function shrink(buf: Buffer, type: string): Promise<Buffer> {
   }
 }
 
+// The wide picture on a Messenger card (1.91 : 1). Null when the photo can't be read.
+export const cardImage = (buf: Buffer) =>
+  sharp(buf).resize({ width: 800, height: 419, fit: "cover" }).flatten({ background: "#ffffff" }).jpeg({ quality: 82 }).toBuffer().catch(() => null);
+
 export async function putUpload(name: string, type: string, data: Buffer) {
   await query(`INSERT INTO uploads (name, content_type, data) VALUES ($1, $2, $3)`, [name, type, data]);
 }

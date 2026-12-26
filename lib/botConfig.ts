@@ -29,6 +29,7 @@ export type BotConfig = {
   knowledge: string;
   aiRules: string;
   aiFallback: string;
+  listingsEnabled: boolean; // the AI also answers "looking for a home" with listings from the database
   // Comment auto-reply
   commentEnabled: boolean;
   commentKeywords: string;
@@ -63,6 +64,7 @@ export const DEFAULT_CONFIG: BotConfig = {
   knowledge: "",
   aiRules: "",
   aiFallback: "Энэ талаар би өөрөө удахгүй хариулъя.",
+  listingsEnabled: true,
   commentEnabled: false,
   commentKeywords: "",
   commentReply: "Мэдээллийг чатаар илгээлээ. Messenger-ээ шалгаарай.",
@@ -111,6 +113,7 @@ export function sanitizeConfig(input: unknown): BotConfig {
     knowledge: str(c.knowledge, LIMITS.knowledge),
     aiRules: str(c.aiRules, LIMITS.rules),
     aiFallback: str(c.aiFallback, LIMITS.reply) || d.aiFallback,
+    listingsEnabled: bool(c.listingsEnabled, d.listingsEnabled),
     commentEnabled: bool(c.commentEnabled, d.commentEnabled),
     commentKeywords: str(c.commentKeywords, 500),
     commentReply: str(c.commentReply, LIMITS.reply) || d.commentReply,

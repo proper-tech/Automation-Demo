@@ -4,14 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Client, ClientStage } from "@/lib/crm";
-import { NEED_LABEL, STAGE_LABEL } from "@/lib/crmLabels";
+import { NEED_LABEL, shownStage, STAGE_LABEL, STAGES } from "@/lib/crmLabels";
 import { dateTime, moneyShort } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import ClientForm from "./ClientForm";
 import { LIMITS } from "@/lib/limits";
-
-const PIPELINE: ClientStage[] = ["new", "contacted", "viewing", "offer", "won", "lost"];
 
 export default function ClientsPage() {
   const router = useRouter();
@@ -30,10 +28,10 @@ export default function ClientsPage() {
   if (!clients) return <Loading rows={3} />;
 
   const now = Date.now();
-  const count = (s: ClientStage) => clients.filter((c) => c.stage === s).length;
+  const count = (s: ClientStage) => clients.filter((c) => shownStage(c.stage) === s).length;
   const needle = q.trim().toLowerCase();
   const shown = clients
-    .filter((c) => (stage === "all" ? true : stage === "open" ? c.stage !== "won" && c.stage !== "lost" : c.stage === stage))
+    .filter((c) => (stage === "all" ? true : stage === "open" ? c.stage !== "won" && c.stage !== "lost" : shownStage(c.stage) === stage))
     .filter((c) => !needle || [c.name, c.phone, c.district].some((s) => s.toLowerCase().includes(needle)))
     .sort((a, b) => (a.nextFollowUp ?? "9999").localeCompare(b.nextFollowUp ?? "9999"));
 
@@ -50,7 +48,7 @@ export default function ClientsPage() {
       </header>
 
       <section className="pipeline">
-        {PIPELINE.map((s) => (
+        {STAGES.map((s) => (
           <button key={s} className={stage === s ? "pipe on" : "pipe"} onClick={() => setStage(stage === s ? "open" : s)}>
             <span className={`dot st-${s}`} />
             <span>{STAGE_LABEL[s]}</span>
@@ -88,8 +86,8 @@ export default function ClientsPage() {
               <tr>
                 <th>Нэр</th>
                 <th>Хайж буй</th>
-                <th>Үе шат</th>
-                <th>Дараагийн холбоо</th>
+                <th>Төлөв</th>
+                <th>Эргэж залгах</th>
                 <th aria-label="Үйлдэл" />
               </tr>
             </thead>
@@ -109,7 +107,7 @@ export default function ClientsPage() {
                         {[c.district, c.rooms != null && `${c.rooms} өрөө`, c.budget != null && moneyShort(c.budget)].filter(Boolean).join(" · ")}
                       </span>
                     </td>
-                    <td><span className={`badge st-${c.stage}`}>{STAGE_LABEL[c.stage]}</span></td>
+                    <td><span className={`badge st-${shownStage(c.stage)}`}>{STAGE_LABEL[c.stage]}</span></td>
                     <td className={late ? "late" : ""}>{c.nextFollowUp ? <>{late && <Icon name="alert" size={14} />} {dateTime(c.nextFollowUp)}</> : <span className="muted">—</span>}</td>
                     <td className="right" onClick={(e) => e.stopPropagation()}>
                       {c.phone && (
