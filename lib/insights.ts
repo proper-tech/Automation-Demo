@@ -1,11 +1,10 @@
-// Numbers behind the goal, activity, listing progress and statistics pages.
+// Numbers behind the activity, listing progress and statistics pages.
 // Everything is worked out from what agents already enter, so past data counts too.
 import type { Client, Viewing } from "./crm";
 import type { Opens } from "./linkOpens";
 import type { Listing } from "./listings";
 import { daysBetween, localDay, quarterOf } from "./period";
 import type { Group, Share } from "./sharing";
-import type { Task } from "./tasks";
 
 // ---- Money ---------------------------------------------------------------------
 
@@ -25,10 +24,10 @@ export function commissionSum(sold: Listing[]): Money {
 
 // ---- Recent activity -------------------------------------------------------------
 
-export type ActivityKind = "listing" | "facebook" | "deal" | "client" | "viewing" | "task";
+export type ActivityKind = "listing" | "facebook" | "deal" | "client" | "viewing";
 export type ActivityItem = { at: string; kind: ActivityKind; text: string; detail: string; href: string };
 
-export function activityFeed(d: { listings: Listing[]; clients: Client[]; viewings: Viewing[]; shares: Share[]; tasks: Task[] }, limit = 200) {
+export function activityFeed(d: { listings: Listing[]; clients: Client[]; viewings: Viewing[]; shares: Share[] }, limit = 200) {
   const title = Object.fromEntries(d.listings.map((l) => [l.id, l.title]));
   const clientName = Object.fromEntries(d.clients.map((c) => [c.id, c.name]));
   const listingName = (id: string) => title[id] ?? "Устгасан зар";
@@ -56,7 +55,6 @@ export function activityFeed(d: { listings: Listing[]; clients: Client[]; viewin
     add(v.createdAt, "viewing", "Үзлэг товлосон", detail, "/dashboard/viewings");
     if (v.status === "done") add(v.at, "viewing", "Үзлэг болсон", detail, "/dashboard/viewings");
   }
-  for (const t of d.tasks) add(t.doneAt, "task", "Ажил дууссан", t.text, "/dashboard/tasks");
 
   const now = new Date().toISOString();
   return out.filter((e) => e.at <= now).sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);

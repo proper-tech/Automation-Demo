@@ -11,15 +11,13 @@ import { Icon } from "./Icon";
 import { Loading } from "./Loading";
 
 type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; listingImage: string | null; listingPlace: string; clientId: string; clientName: string; clientPhone: string };
-type TaskRow = { id: string; text: string; overdue: boolean };
 type Overview = {
   agent: { name: string };
   counts: Record<"draft" | "ready" | "posted" | "sold" | "activeListings" | "openClients" | "newClientsWeek" | "viewingsWeek", number>;
-  money: { commissionMonth: number; commissionMonthUsd: number; goalMonth: number | null; commissionYear: number; dealsYear: number; pipelineValue: number };
+  money: { commissionMonth: number; commissionMonthUsd: number; commissionYear: number; dealsYear: number; pipelineValue: number };
   today: {
     viewings: ViewingRow[];
     followUps: { id: string; name: string; phone: string; stage: keyof typeof STAGE_LABEL; nextFollowUp: string; overdue: boolean }[];
-    tasks: TaskRow[];
     drafts: { id: string; title: string }[];
   };
   upcoming: ViewingRow[];
@@ -72,33 +70,17 @@ export default function OverviewPage() {
     setUndo(status === "done" ? { text: "Үзлэг болсон гэж тэмдэглэлээ.", back: () => setStatus(v, "scheduled") } : null);
   }
 
-  async function setTaskDone(t: TaskRow, done: boolean) {
-    setSaveErr("");
-    const r = await fetch(`/api/tasks/${t.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ done }),
-    }).catch(() => null);
-    if (!r?.ok) return setSaveErr("Хадгалж чадсангүй. Интернэтээ шалгаад дахин дарна уу.");
-    setO((x) => {
-      if (!x) return x;
-      const others = x.today.tasks.filter((o) => o.id !== t.id);
-      return { ...x, today: { ...x.today, tasks: done ? others : [...others, t] } };
-    });
-    setUndo(done ? { text: "Ажлыг хийсэн гэж тэмдэглэлээ.", back: () => setTaskDone(t, false) } : null);
-  }
-
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
   if (!o) return <Loading rows={4} />;
 
   const firstName = o.agent.name.split(/\s+/)[0];
-  const todayCount = o.today.viewings.length + o.today.followUps.length + o.today.tasks.length;
+  const todayCount = o.today.viewings.length + o.today.followUps.length;
   // The viewing to get ready for: the first one that hasn't been over for an hour, today or later this week.
   const next = [...o.today.viewings, ...o.upcoming].find((v) => new Date(v.at).getTime() > Date.now() - 3_600_000) ?? null;
   const nextIsToday = next !== null && o.today.viewings.includes(next);
   const todayViewings = o.today.viewings.filter((v) => v !== next);
   const upcoming = o.upcoming.filter((v) => v !== next);
-  const todayRows = todayViewings.length + o.today.followUps.length + o.today.tasks.length + o.today.drafts.length;
+  const todayRows = todayViewings.length + o.today.followUps.length + o.today.drafts.length;
   const empty = o.counts.activeListings + o.counts.draft + o.counts.sold === 0 && o.counts.openClients === 0;
 
   return (
@@ -186,18 +168,6 @@ export default function OverviewPage() {
                         <Icon name="phone" size={14} /> {c.phone}
                       </a>
                     )}
-                  </li>
-                ))}
-                {o.today.tasks.map((t) => (
-                  <li key={t.id}>
-                    <span className={t.overdue ? "agenda-time late" : "agenda-time word"}>{t.overdue ? "Хоцорсон" : "Өнөөдөр"}</span>
-                    <div className="agenda-body">
-                      <strong>{t.text}</strong>
-                      <span className="muted">Хийх ажил</span>
-                    </div>
-                    <button className="btn-sm" onClick={() => setTaskDone(t, true)}>
-                      <Icon name="check" size={14} /> Хийсэн
-                    </button>
                   </li>
                 ))}
                 {o.today.drafts.map((d) => (
@@ -291,11 +261,6 @@ export default function OverviewPage() {
               <p className="earn-sum">
                 {moneyShort(o.money.commissionMonth)}
                 {o.money.commissionMonthUsd > 0 && <> + {moneyShort(o.money.commissionMonthUsd, "USD")}</>}
-              </p>
-              <p className="small">
-                <Link href="/dashboard/goal">
-                  {o.money.goalMonth ? `Сарын зорилгын ${Math.floor((o.money.commissionMonth / o.money.goalMonth) * 100)}%` : "Сарын зорилго тавих"}
-                </Link>
               </p>
               <dl>
                 <div><dt>Энэ жил, {o.money.dealsYear} гэрээ</dt><dd>{moneyShort(o.money.commissionYear)}</dd></div>

@@ -43,11 +43,6 @@ export const LIMITS = {
   comparablePlace: 80,
   comparablesPerListing: 20,
 
-  // To-do list and monthly goal
-  task: 200,
-  openTasks: 200,
-  goalCount: 3,
-
   // Search boxes and small numeric fields
   search: 60,
   commissionPct: 5,

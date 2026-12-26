@@ -41,7 +41,7 @@ export default function DataDeletionPage() {
           <h2>Хуудас руу мессеж бичсэн хүн</h2>
           <p>
             Доорх хаяг руу хуудасны нэр болон бичсэн огноо, цагаа илгээнэ үү. Бид 30 хоногийн дотор устгаад хариу мэдэгдэнэ.
-            Ярианы түүх 30 хоногийн дараа автоматаар ч устана.
+            Ярианы түүх 30 хоногийн дараа автоматаар ч устана. Агентын үйлчлүүлэгчийн бүртгэлд хадгалсан нэр, утас, мессежийг хүсэлтээр устгана.
           </p>
           <LegalContact name={name} email={email} lang="mn" />
           <p><Link href="/privacy">Нууцлалын бодлого</Link></p>
@@ -72,7 +72,8 @@ export default function DataDeletionPage() {
           <h2>If you wrote to a Page</h2>
           <p>
             Email us the name of the Page and the date and time you wrote. We delete the conversation within 30 days and
-            confirm by reply. Conversations are also removed automatically after 30 days.
+            confirm by reply. Conversations are also removed automatically after 30 days. Your name, phone
+            number and messages saved in the agent&apos;s client records are deleted on request.
           </p>
           <LegalContact name={name} email={email} lang="en" />
           <p><Link href="/privacy#en">Privacy Policy</Link></p>

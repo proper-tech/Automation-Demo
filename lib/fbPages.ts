@@ -1,5 +1,5 @@
 // Facebook Pages connected by agents, their chatbot settings, and the bot's working state.
-// Stored in the database (tables fb_pages, bot_events, bot_messages, bot_handoffs; see lib/db.ts).
+// Stored in the database (tables fb_pages, bot_events, bot_messages, bot_handoffs, bot_clients; see lib/db.ts).
 // Page tokens are encrypted at rest and never sent to the browser.
 import { BotConfig, sanitizeConfig } from "./botConfig";
 import { decrypt, encrypt } from "./crypto";
@@ -99,6 +99,7 @@ export async function removeMembership(agentId: string, pageId: string) {
   await query(`DELETE FROM bot_messages WHERE page_id = $1`, [pageId]);
   await query(`DELETE FROM bot_handoffs WHERE page_id = $1`, [pageId]);
   await query(`DELETE FROM bot_sources WHERE page_id = $1`, [pageId]);
+  await query(`DELETE FROM bot_clients WHERE page_id = $1`, [pageId]); // the saved clients themselves stay
   await query(`DELETE FROM fb_pages WHERE id = $1`, [pageId]);
   return true;
 }
@@ -144,6 +145,15 @@ export async function startHandoff(pageId: string, senderId: string, hours: numb
 
 export async function endHandoff(pageId: string, senderId: string) {
   await query(`DELETE FROM bot_handoffs WHERE page_id = $1 AND sender_id = $2`, [pageId, senderId]);
+}
+
+// Chats where the bot is silent now, the newest first.
+export async function listHandoffs(pageId: string, limit = 50): Promise<{ senderId: string; until: string }[]> {
+  const rows = await query(
+    `SELECT sender_id, until FROM bot_handoffs WHERE page_id = $1 AND until > now() ORDER BY until DESC LIMIT $2`,
+    [pageId, limit],
+  );
+  return rows.map((r) => ({ senderId: r.sender_id, until: new Date(r.until).toISOString() }));
 }
 
 export async function inHandoff(pageId: string, senderId: string) {

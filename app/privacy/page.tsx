@@ -56,7 +56,8 @@ export default function PrivacyPage() {
           <ul>
             <li>
               Messenger-ээр бичсэн мессежийн текст ба тухайн хуудсанд хамаарах хэрэглэгчийн ID. AI хариулсан
-              яриаг хадгална.
+              яриаг хадгална. Чатботоос асуулт асуусан хүний Facebook нэр, бичсэн мессеж, мессежид бичсэн утасны дугаарыг
+              тухайн хуудасны агентын үйлчлүүлэгчийн бүртгэлд автоматаар хадгална.
             </li>
             <li>Постын доорх сэтгэгдлийн текст ба ID. Түлхүүр үг шалгахад ашиглана, текстийг хадгалахгүй.</li>
           </ul>
@@ -160,6 +161,8 @@ export default function PrivacyPage() {
           <ul>
             <li>
               The text of Messenger messages and a Page-scoped user ID. We store conversations that the AI answered.
+              When a person asks the chatbot something, their Facebook name, their messages and any phone number they
+              write are saved automatically in the client records of the agent who runs the Page.
             </li>
             <li>The text and ID of comments on posts. We check the text for keywords and do not store it.</li>
           </ul>

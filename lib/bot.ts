@@ -16,6 +16,7 @@ import {
   setLastError,
   startHandoff,
 } from "./fbPages";
+import { saveLead } from "./leads";
 import { graphDelete, graphJson, graphPost } from "./graph";
 import { assertCredits, NoCreditsError, recordUsage } from "./usage";
 
@@ -194,9 +195,34 @@ async function handleMessage(page: PageWithToken, m: Messaging) {
   const eventId = m.message?.mid || m.postback?.mid || `${sender}:${m.timestamp}`;
   if (!(await firstTime(`msg:${page.id}:${eventId}`))) return;
 
-  const recipient = { id: sender };
   const payload = m.postback?.payload || m.message?.quick_reply?.payload || "";
   const text = (m.message?.text ?? "").trim();
+
+  // Saved next to the answer: a failure here must not leave the person without a reply.
+  const said = leadText(c, payload, text);
+  const lead = said
+    ? saveLead(page, sender, said).catch((err) => console.error(`[bot] page ${page.id}: client not saved:`, err))
+    : undefined;
+  try {
+    await answer(page, sender, payload, text);
+  } finally {
+    await lead;
+  }
+}
+
+// What the person asked for, in words the agent will read. Empty for "hi" and "Get Started": nothing asked yet.
+function leadText(c: BotConfig, payload: string, text: string) {
+  if (payload === OPERATOR) return `«${c.operatorTitle}» дарсан`;
+  if (payload) {
+    const item = c.menu.find((x) => MENU_PREFIX + x.id === payload);
+    return item ? `«${item.title}» дарсан` : "";
+  }
+  return GREETING.test(text) ? "" : text;
+}
+
+async function answer(page: PageWithToken, sender: string, payload: string, text: string) {
+  const c = page.config;
+  const recipient = { id: sender };
 
   if (payload) {
     if (payload === OPERATOR && c.operatorEnabled) {

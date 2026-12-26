@@ -8,6 +8,7 @@ import { Loading } from "../Loading";
 import { Activity } from "./Activity";
 import { AiSetup } from "./AiSetup";
 import { api, explainError, json } from "./api";
+import { Handoffs } from "./Handoffs";
 import { Sources } from "./Sources";
 import { Select } from "../../components/Select";
 import { TestChat } from "./TestChat";
@@ -346,6 +347,8 @@ export default function BotPage() {
 
       {config && data && (
         <>
+          <Handoffs key={`handoffs-${pageId}`} pageId={pageId} enabled={data.config.operatorEnabled} />
+
           <Feature
             icon="menu"
             title="Цэсийн товчнууд"
@@ -489,7 +492,7 @@ export default function BotPage() {
             open={open === "operator"}
             onOpen={() => toggle("operator")}
           >
-            <p className="muted small">Энэ товчийг дарсны дараа та өөрөө хариулна. Үйлчлүүлэгч цэсний товч дарвал бот буцаж асна.</p>
+            <p className="muted small">Энэ товчийг дарсны дараа та өөрөө хариулна. Ярьж дуусаад энэ хуудасны дээд талын «Бот зогссон чатууд» хэсгээс ботыг буцааж асаана. Үйлчлүүлэгч цэсний товч дарвал бот өөрөө асна.</p>
                 <div className="cols2">
                   <label className="field">
                     <span>Товчны нэр</span>

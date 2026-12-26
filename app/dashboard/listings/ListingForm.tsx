@@ -88,7 +88,6 @@ function autoTitle(f: Form) {
   return [f.district, what].filter(Boolean).join(", ");
 }
 
-const usageChanged = () => window.dispatchEvent(new Event("usage-changed"));
 
 export default function ListingForm({ listing }: { listing?: Listing }) {
   const router = useRouter();
@@ -234,7 +233,6 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
         body: JSON.stringify({ ...f, features: f.features, images, listingId: listing?.id }),
       });
       const data = await res.json();
-      usageChanged();
       if (!res.ok) throw new Error(data.error);
       setF((x) => ({
         ...x,

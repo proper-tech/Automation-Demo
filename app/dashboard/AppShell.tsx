@@ -9,7 +9,6 @@ import { Icon, type IconName } from "./Icon";
 import { motion, MotionConfig } from "motion/react";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
-import CountUp from "../components/reactbits/CountUp";
 import { Loading } from "./Loading";
 import { MenuMorph } from "./motion";
 import { ReminderWatcher } from "./ShareReminder";
@@ -24,8 +23,6 @@ const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = 
 ];
 // How the work is going.
 const NAV_RESULTS: typeof NAV = [
-  { href: "/dashboard/goal", label: "Сарын зорилго", icon: "target" },
-  { href: "/dashboard/tasks", label: "Хийх ажлууд", icon: "todo" },
   { href: "/dashboard/activity", label: "Сүүлийн үйлдлүүд", icon: "clock" },
   { href: "/dashboard/progress", label: "Зарын явц", icon: "pulse" },
   { href: "/dashboard/stats", label: "Статистик", icon: "chart" },
@@ -34,7 +31,6 @@ const NAV_RESULTS: typeof NAV = [
 const NAV_BOTTOM: typeof NAV = [
   { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
   { href: "/dashboard/facebook", label: "Гараар пост", icon: "send" },
-  { href: "/dashboard/usage", label: "AI кредит", icon: "spark" },
   { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" },
 ];
 
@@ -73,7 +69,6 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
   const [open, setOpen] = useState(false);
   // null: follow the page (open while one of its pages is on screen). A click decides from then on.
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
-  const [credits, setCredits] = useState<number | null>(null);
 
   useEffect(() => setOpen(false), [path]);
 
@@ -96,19 +91,6 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
     };
   }, []);
 
-  // Credit balance: refresh on navigation and whenever an AI action reports new usage.
-  useEffect(() => {
-    if (adminView) return; // the balance is not in the admin menu
-    const load = () =>
-      fetch("/api/usage", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((u) => u && setCredits(u.remaining))
-        .catch(() => undefined);
-    load();
-    window.addEventListener("usage-changed", load);
-    return () => window.removeEventListener("usage-changed", load);
-  }, [path, adminView]);
-
   async function logout() {
     await fetch("/api/account/logout", { method: "POST" });
     router.push("/login");
@@ -122,11 +104,6 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
       {active(n) && <motion.span layoutId="side-indicator" className="side-indicator" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
       <Icon name={n.icon} />
       <span>{n.label}</span>
-      {n.href === "/dashboard/usage" && credits !== null && (
-        <span className="side-badge">
-          <CountUp to={credits} mode="roll" trigger="load" duration={0.8} />
-        </span>
-      )}
     </Link>
   );
   const inOthers = NAV_BOTTOM.some(active);

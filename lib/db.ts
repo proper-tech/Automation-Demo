@@ -276,6 +276,16 @@ CREATE TABLE IF NOT EXISTS link_opens (
   opens integer NOT NULL,
   PRIMARY KEY (listing_id, day)
 );
+-- Which client a person writing to a Page was saved as. client_id is empty when the agent deleted the client.
+CREATE TABLE IF NOT EXISTS bot_clients (
+  page_id text NOT NULL,
+  sender_id text NOT NULL,
+  owner_id text NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  client_id text REFERENCES clients (id) ON DELETE SET NULL,
+  note_id bigint REFERENCES client_notes (id) ON DELETE SET NULL,
+  last_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (page_id, sender_id, owner_id)
+);
 CREATE TABLE IF NOT EXISTS bot_handoffs (
   page_id text NOT NULL,
   sender_id text NOT NULL,

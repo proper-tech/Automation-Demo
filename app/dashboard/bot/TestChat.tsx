@@ -22,7 +22,6 @@ export function TestChat({ pageId, config, credits }: { pageId: string; config: 
     try {
       const r = await api<{ reply: string }>("/api/bot/test", json("POST", { pageId, config, text: q }));
       setLines((l) => [...l, { who: "bot", text: r.reply }]);
-      window.dispatchEvent(new Event("usage-changed"));
     } catch (e) {
       setLines((l) => [...l, { who: "err", text: explainError((e as Error).message).text }]);
     } finally {

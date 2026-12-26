@@ -76,7 +76,7 @@ export default function ClientsPage() {
           <h2>{clients.length === 0 ? "Үйлчлүүлэгч бүртгээгүй байна" : "Тохирох үйлчлүүлэгч алга"}</h2>
           {clients.length === 0 && (
             <>
-              <p className="muted">Залгасан, мессеж бичсэн хүн бүрийг энд бүртгээрэй. Хэзээ эргэж залгахыг сануулна.</p>
+              <p className="muted">Чатботоор асуулт асуусан хүн энд өөрөө нэмэгдэнэ. Залгасан хүнээ гараар бүртгээрэй. Хэзээ эргэж залгахыг сануулна.</p>
               <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Эхний үйлчлүүлэгч</button>
             </>
           )}

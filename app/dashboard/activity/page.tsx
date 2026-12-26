@@ -14,7 +14,6 @@ const KINDS: { key: ActivityKind; label: string; icon: IconName }[] = [
   { key: "client", label: "Үйлчлүүлэгч", icon: "users" },
   { key: "viewing", label: "Үзлэг", icon: "calendar" },
   { key: "deal", label: "Гэрээ", icon: "money" },
-  { key: "task", label: "Ажил", icon: "todo" },
 ];
 const ICON = Object.fromEntries(KINDS.map((k) => [k.key, k.icon])) as Record<ActivityKind, IconName>;
 const STEP = 30;

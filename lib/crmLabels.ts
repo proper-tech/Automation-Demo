@@ -21,4 +21,4 @@ export const VIEWING_LABEL = {
   cancelled: "Цуцалсан",
 } as const;
 
-export const SOURCES = ["Facebook", "Утсаар", "Танил", "Зарын сайт", "Бусад"];
+export const SOURCES = ["Facebook", "Чатбот", "Утсаар", "Танил", "Зарын сайт", "Бусад"];
