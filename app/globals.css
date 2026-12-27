@@ -635,7 +635,7 @@ button:not(:disabled):active, .btn:active { transform: translateY(1px); }
 
 /* ================= Motion pass (React Bits + motion) ================= */
 
-/* Logo: brass tile with the "А" roof, wordmark with a lighter "Про" */
+/* Logo: pine tile with the house robot, wordmark with a lighter "Про" */
 .logo { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .logo-mark { flex-shrink: 0; display: block; }
 .logo-text { display: flex; flex-direction: column; min-width: 0; }
