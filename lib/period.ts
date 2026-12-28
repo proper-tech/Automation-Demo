@@ -11,3 +11,9 @@ export const localDay = (at: string | number, tz: number) => new Date(new Date(a
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export const quarterOf = (day: string) => Math.ceil(Number(day.slice(5, 7)) / 3);
+
+// Midnight of the agent's today, as a timestamp.
+export function dayStartOf(tz: number) {
+  const now = new Date(Date.now() - tz * 60_000);
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + tz * 60_000;
+}

@@ -1,683 +1,162 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import type { Listing } from "@/lib/listings";
+import { dateTime, moneyShort } from "@/lib/format";
+import { buildPostText } from "@/lib/postText";
+import type { Group, Share } from "@/lib/sharing";
+import { Robot } from "../../components/Robot";
 import { useAgent } from "../AgentContext";
-import { LIMITS } from "@/lib/limits";
-import { Select } from "../../components/Select";
+import { api } from "../bot/api";
+import { Icon } from "../Icon";
+import { Loading } from "../Loading";
+import { ReminderSetting } from "../ShareReminder";
+import { Face, Photo } from "../ui";
 
-type Page = {
-  id: string;
-  name: string;
-  access_token: string;
-  category?: string;
-  tasks?: string[];
-  picture?: { data?: { url?: string } };
-};
+type Comment = { id: string; message: string; at: string | null; author: string | null };
+type FbPost = { id: string; message: string; at: string | null; url: string | null; likes: number | null; commentCount: number | null; comments: Comment[] };
 
-type ScheduledPost = {
-  id: string;
-  message?: string;
-  scheduled_publish_time?: number | string;
-  full_picture?: string;
-};
+const RESHARE_MS = 7 * 86_400_000; // the same week as on the share screen (lib/sharing.ts)
 
-type Result = { pageName: string; ok: boolean; text: string; url?: string };
-
-type AuthConfig = { configured: boolean };
-
-const TOKEN_KEY = "fbpp.userToken";
-
-const AUTH_ERRORS: Record<string, string> = {
-  not_configured: "Facebook холболт бэлэн болоогүй байна. Админд хандана уу.",
-  denied: "Та Facebook дээр зөвшөөрөл өгөөгүй тул холбогдсонгүй.",
-  state: "Нэвтрэлт баталгаажсангүй (хугацаа дууссан байж магадгүй). Дахин оролдоно уу.",
-  exchange:
-    "Facebook-ээс токен авч чадсангүй. Дахин оролдоод болохгүй бол админд хандана уу.",
-  facebook: "Facebook нэвтрэлтийн үед алдаа гарлаа. Дахин оролдоно уу.",
-};
-
-async function api<T>(url: string, init: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Алдаа (${res.status})`);
-  return data as T;
+// The post on the Page that belongs to a listing: by its saved link, otherwise by the title in its text.
+function findPost(posts: FbPost[], l: Listing) {
+  const tail = (s: string | null | undefined) => s?.match(/(\d{6,})\D*$/)?.[1];
+  const saved = tail(l.pagePostUrl);
+  return posts.find((p) => (saved && (tail(p.id) === saved || tail(p.url) === saved)) || (p.url && p.url === l.pagePostUrl))
+    ?? posts.find((p) => l.title.length > 5 && p.message.includes(l.title));
 }
 
-function toLocalInputValue(d: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(
-    d.getMinutes(),
-  )}`;
-}
+export default function FacebookPage() {
+  const agent = useAgent();
+  const [listings, setListings] = useState<Listing[] | null>(null);
+  const [err, setErr] = useState("");
+  const [picked, setPicked] = useState("");
+  const [fresh, setFresh] = useState("");
+  const [sharing, setSharing] = useState<{ id: string; groups: Group[]; shares: Share[] } | null>(null);
+  // null while it loads; "none": no Page connected; "failed": Facebook did not answer.
+  const [posts, setPosts] = useState<FbPost[] | "none" | "failed" | null>(null);
 
-function formatTime(t?: number | string) {
-  if (t === undefined) return "";
-  const d = typeof t === "number" ? new Date(t * 1000) : new Date(t);
-  return d.toLocaleString("mn-MN", { dateStyle: "medium", timeStyle: "short" });
-}
-
-export default function Home() {
-  const admin = useAgent()?.role === "admin";
-  // Token & pages
-  const [token, setToken] = useState("");
-  const [remember, setRemember] = useState(false);
-  const [me, setMe] = useState<{ name: string } | null>(null);
-  const [pages, setPages] = useState<Page[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [loadingPages, setLoadingPages] = useState(false);
-  const [tokenMsg, setTokenMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [config, setConfig] = useState<AuthConfig | null>(null);
-  const [missing, setMissing] = useState<string[]>([]);
-
-  // Composer
-  const [message, setMessage] = useState("");
-  const [link, setLink] = useState("");
-  const [images, setImages] = useState<File[]>([]);
-  const [scheduleOn, setScheduleOn] = useState(false);
-  const [scheduleAt, setScheduleAt] = useState("");
-  const [posting, setPosting] = useState(false);
-  const [results, setResults] = useState<Result[]>([]);
-  // Listing from the agent dashboard that this post was filled from (/?listing=<id>).
-  const [fromListing, setFromListing] = useState<{ id: string; title: string; status: string } | null>(null);
-  const [listingMsg, setListingMsg] = useState("");
-
-  // Scheduled list
-  const [schedPageId, setSchedPageId] = useState("");
-  const [scheduled, setScheduled] = useState<ScheduledPost[]>([]);
-  const [loadingSched, setLoadingSched] = useState(false);
-  const [schedErr, setSchedErr] = useState("");
-
-  // On load: read Facebook Login setup, finish a login redirect, or restore a saved token.
-  const started = useRef(false);
   useEffect(() => {
-    // React dev mode runs effects twice; the login handoff must be picked up exactly once.
-    if (started.current) return;
-    started.current = true;
-    (async () => {
-      try {
-        const cfg = await api<AuthConfig>("/api/auth/config", { method: "GET" });
-        setConfig(cfg);
-      } catch {
-        /* setup panel stays hidden */
-      }
-
-      const params = new URLSearchParams(window.location.search);
-      const listingId = params.get("listing");
-      if (listingId) loadListing(listingId);
-      const authOk = params.get("auth") === "ok";
-      const authError = params.get("auth_error");
-      if (authOk || authError) window.history.replaceState(null, "", window.location.pathname);
-
-      if (authError) {
-        setTokenMsg({ ok: false, text: AUTH_ERRORS[authError] ?? AUTH_ERRORS.facebook });
-        return;
-      }
-      if (authOk) {
-        try {
-          const s = await api<{ accessToken: string }>("/api/auth/session", { method: "POST" });
-          setToken(s.accessToken);
-          setRemember(true);
-          persistToken(s.accessToken, true);
-          await loadPages(s.accessToken, true);
-        } catch (e) {
-          setTokenMsg({ ok: false, text: (e as Error).message });
-        }
-        return;
-      }
-      try {
-        const saved = localStorage.getItem(TOKEN_KEY);
-        if (saved) {
-          setToken(saved);
-          setRemember(true);
-          await loadPages(saved, true);
-        }
-      } catch {
-        /* storage unavailable */
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const isNew = new URLSearchParams(window.location.search).get("new") ?? "";
+    setFresh(isNew);
+    setPicked(isNew);
+    api<{ listings: Listing[] }>("/api/listings")
+      .then((d) => setListings(d.listings))
+      .catch((e) => setErr(e instanceof TypeError ? "Ачаалж чадсангүй. Интернэтээ шалгаад дахин нээнэ үү." : (e as Error).message));
+    api<{ pages: { id: string }[] }>("/api/bot/pages")
+      .then(async ({ pages }) => {
+        if (!pages.length) return setPosts("none");
+        const all = await Promise.allSettled(pages.map((p) => api<{ posts: FbPost[] }>(`/api/bot/activity?pageId=${encodeURIComponent(p.id)}`)));
+        const ok = all.flatMap((r) => (r.status === "fulfilled" ? r.value.posts : []));
+        setPosts(all.some((r) => r.status === "fulfilled") ? ok : "failed");
+      })
+      .catch(() => setPosts("failed"));
   }, []);
 
-  const previews = useMemo(() => images.map((f) => URL.createObjectURL(f)), [images]);
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  const queue = (listings ?? []).filter((l) => l.status === "ready");
+  const out = (listings ?? []).filter((l) => l.status === "posted").sort((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? ""));
+  const cards = [...queue, ...out];
+  const l = cards.find((x) => x.id === picked) ?? out[0] ?? cards[0];
+  const id = l?.id;
 
-  const selectedPages = pages.filter((p) => selected.includes(p.id));
+  useEffect(() => {
+    if (!id) return;
+    let stale = false;
+    api<{ groups: Group[]; shares: Share[] }>(`/api/listings/${id}/shares`)
+      .then((d) => !stale && setSharing({ id, ...d }))
+      .catch(() => undefined);
+    return () => { stale = true; };
+  }, [id]);
 
-  // Fill the composer with a listing's post text and photos from the agent dashboard.
-  async function loadListing(id: string) {
-    try {
-      const [post, { listing }] = await Promise.all([
-        api<{ message: string; images: string[] }>(`/api/listings/${encodeURIComponent(id)}/post`, { method: "GET" }),
-        api<{ listing: { id: string; title: string; status: string } }>(`/api/listings/${encodeURIComponent(id)}`, {
-          method: "GET",
-        }),
-      ]);
-      setMessage(post.message);
-      const files = await Promise.all(
-        post.images.map(async (url, i) => {
-          const blob = await (await fetch(url)).blob();
-          const ext = blob.type.split("/")[1] || "jpg";
-          return new File([blob], `listing-${i + 1}.${ext}`, { type: blob.type });
-        }),
-      );
-      setImages(files.slice(0, 10));
-      setFromListing({ id: listing.id, title: listing.title, status: listing.status });
-      setListingMsg("");
-    } catch (e) {
-      setListingMsg(`Зарыг ачаалж чадсангүй: ${(e as Error).message}`);
-    }
-  }
+  if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
+  if (!listings) return <Loading rows={3} />;
 
-  function persistToken(value: string, keep: boolean) {
-    try {
-      if (keep && value) localStorage.setItem(TOKEN_KEY, value);
-      else localStorage.removeItem(TOKEN_KEY);
-    } catch {
-      /* ignore */
-    }
-  }
-
-  async function loadPages(tokenArg?: string, keep = remember) {
-    const t = (tokenArg ?? token).trim();
-    setLoadingPages(true);
-    setTokenMsg(null);
-    try {
-      const data = await api<{ me: { name: string }; pages: Page[]; missing: string[] }>("/api/pages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userToken: t }),
-      });
-      setMe(data.me);
-      setPages(data.pages);
-      setMissing(data.missing ?? []);
-      setSelected(data.pages.length === 1 ? [data.pages[0].id] : []);
-      setSchedPageId(data.pages[0]?.id ?? "");
-      persistToken(t, keep);
-      setTokenMsg({
-        ok: data.pages.length > 0,
-        text: data.pages.length
-          ? `${data.pages.length} хуудас олдлоо`
-          : "Хуудас олдсонгүй. Нэвтрэх үед хуудсуудаа сонгосон эсэхээ шалгана уу.",
-      });
-    } catch (e) {
-      setPages([]);
-      setMe(null);
-      setMissing([]);
-      setTokenMsg({ ok: false, text: (e as Error).message });
-    } finally {
-      setLoadingPages(false);
-    }
-  }
-
-  function disconnect() {
-    setToken("");
-    setMe(null);
-    setPages([]);
-    setSelected([]);
-    setMissing([]);
-    setScheduled([]);
-    setResults([]);
-    setTokenMsg(null);
-    persistToken("", false);
-  }
-
-  async function exchangeToken() {
-    setTokenMsg(null);
-    try {
-      const data = await api<{ accessToken: string; expiresIn?: number }>("/api/token/exchange", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userToken: token.trim() }),
-      });
-      setToken(data.accessToken);
-      persistToken(data.accessToken, remember);
-      const days = data.expiresIn ? Math.round(data.expiresIn / 86400) : 60;
-      setTokenMsg({ ok: true, text: `Урт хугацааны токен авлаа (~${days} хоног). Одоо хуудсаа татна уу.` });
-    } catch (e) {
-      setTokenMsg({ ok: false, text: (e as Error).message });
-    }
-  }
-
-  function togglePage(id: string) {
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  }
-
-  function addImages(files: FileList | null) {
-    if (!files) return;
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
-    setImages((prev) => [...prev, ...list].slice(0, 10));
-  }
-
-  function enableSchedule(on: boolean) {
-    setScheduleOn(on);
-    if (on && !scheduleAt) setScheduleAt(toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000)));
-  }
-
-  const minSchedule = toLocalInputValue(new Date(Date.now() + 11 * 60 * 1000));
-  const maxSchedule = toLocalInputValue(new Date(Date.now() + 29 * 24 * 60 * 60 * 1000));
-
-  async function submit() {
-    setResults([]);
-    if (!selectedPages.length) {
-      setResults([{ pageName: "", ok: false, text: "Дор хаяж нэг хуудас сонгоно уу" }]);
-      return;
-    }
-    let scheduledUnix = "";
-    if (scheduleOn) {
-      const t = new Date(scheduleAt).getTime();
-      if (!scheduleAt || Number.isNaN(t)) {
-        setResults([{ pageName: "", ok: false, text: "Хуваарийн огноо, цагаа сонгоно уу" }]);
-        return;
-      }
-      scheduledUnix = String(Math.floor(t / 1000));
-    }
-
-    setPosting(true);
-    const out: Result[] = [];
-    for (const page of selectedPages) {
-      const fd = new FormData();
-      fd.append("pageId", page.id);
-      fd.append("pageToken", page.access_token);
-      fd.append("message", message);
-      fd.append("link", link);
-      if (scheduledUnix) fd.append("scheduledAt", scheduledUnix);
-      images.forEach((img) => fd.append("images", img, img.name));
-      try {
-        const r = await api<{ id: string; scheduled: boolean; permalink?: string }>("/api/post", {
-          method: "POST",
-          body: fd,
-        });
-        out.push({
-          pageName: page.name,
-          ok: true,
-          text: r.scheduled ? `Хуваарьт оруулав: ${formatTime(Number(scheduledUnix))}` : "Нийтлэгдлээ",
-          url: r.permalink,
-        });
-      } catch (e) {
-        out.push({ pageName: page.name, ok: false, text: (e as Error).message });
-      }
-      setResults([...out]);
-    }
-    setPosting(false);
-
-    // Tell the dashboard this listing has been posted.
-    if (fromListing && out.some((r) => r.ok)) {
-      await fetch(`/api/listings/${fromListing.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "posted" }),
-      }).catch(() => undefined);
-    }
-
-    if (out.every((r) => r.ok)) {
-      setFromListing(null);
-      setMessage("");
-      setLink("");
-      setImages([]);
-    }
-    if (scheduledUnix && schedPageId) loadScheduled(schedPageId);
-  }
-
-  async function loadScheduled(pageId = schedPageId) {
-    const page = pages.find((p) => p.id === pageId);
-    if (!page) return;
-    setLoadingSched(true);
-    setSchedErr("");
-    try {
-      const data = await api<{ posts: ScheduledPost[] }>("/api/scheduled", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pageId: page.id, pageToken: page.access_token }),
-      });
-      setScheduled(data.posts);
-    } catch (e) {
-      setSchedErr((e as Error).message);
-      setScheduled([]);
-    } finally {
-      setLoadingSched(false);
-    }
-  }
-
-  async function cancelScheduled(postId: string) {
-    const page = pages.find((p) => p.id === schedPageId);
-    if (!page) return;
-    if (!confirm("Энэ хуваарьт постыг устгах уу? Буцаах боломжгүй.")) return;
-    try {
-      await api("/api/scheduled", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ postId, pageToken: page.access_token }),
-      });
-      setScheduled((s) => s.filter((p) => p.id !== postId));
-    } catch (e) {
-      setSchedErr((e as Error).message);
-    }
-  }
-
-  const canPost = selected.length > 0 && (message.trim() || link.trim() || images.length > 0) && !posting;
+  const post = l && Array.isArray(posts) ? findPost(posts, l) : undefined;
+  const link = l?.pagePostUrl || post?.url;
+  const shared = sharing?.id === id ? sharing : null;
+  const recent = new Set(shared?.shares.filter((s) => Date.now() - new Date(s.sharedAt).getTime() < RESHARE_MS).map((s) => s.groupId));
+  const doneGroups = shared?.groups.filter((g) => recent.has(g.id)).length ?? 0;
+  const text = l ? buildPostText({ ...l, agentName: l.agentName || agent?.name || "", agentPhone: l.agentPhone || agent?.phone || "" }) : "";
 
   return (
-    <main className="page narrow">
-      <header className="page-head">
-        <div>
-          <h1>Гараар пост</h1>
-          <p className="muted">Facebook хуудас руу шууд эсвэл товлосон цагт гараар нийтэлнэ.</p>
+    <div className="screen">
+      <section className="band fb">
+        <div className="band-row">
+          <div>
+            <h1>{!cards.length ? "Зараа оруулбал би Facebook-т тавина" : out.length ? `${out.length} зар тань Facebook-т байна` : "Зар тань Facebook-т гарах гэж байна"}</h1>
+            <p>{queue.length ? `Дахиад ${queue.length} зар дараалалд байна. Би өөрөө тавина.` : "«Нийтлэх» дарсан зарыг би өөрөө тавина."}</p>
+          </div>
+          <Link className="band-link" href="/dashboard/facebook/manual"><Icon name="edit" size={20} /> Зараас бусад пост бичих</Link>
         </div>
-      </header>
-
-      {/* Listings are posted by the automation. Posting them here as well puts the same listing up twice. */}
-      <div className="note warn-note">
-        <strong>Ихэнх агентад энэ хуудас хэрэггүй.</strong> Зарууд «Нийтлэх» товч дарахад Facebook, Instagram-д
-        автоматаар гардаг. Энд зараа дахин пост хийвэл нэг зар хоёр удаа гарна. Зөвхөн зарын бус мэдээ, зарлал
-        оруулахад ашиглана уу.
-      </div>
-      {fromListing && (fromListing.status === "ready" || fromListing.status === "posted") && (
-        <p className="note err-note">
-          <strong>Анхаар:</strong> «{fromListing.title}» зар{" "}
-          {fromListing.status === "posted" ? "Facebook-т аль хэдийн гарсан" : "удахгүй автоматаар нийтлэгдэнэ"}.
-          Энд нийтэлбэл давхардана.
-        </p>
-      )}
-
-      {fromListing && (
-        <p className="banner">
-          <strong>{fromListing.title}</strong> зарын мэдээллээр постыг бөглөлөө. Нийтэлсний дараа зар
-          «Пост хийсэн» төлөвт шилжинэ.
-        </p>
-      )}
-      {listingMsg && <p className="err">{listingMsg}</p>}
-
-      {/* STEP 1: TOKEN */}
-      <section className="card">
-        <h2>
-          <span className="step">1</span> Facebook-т холбогдох
-        </h2>
-
-        {me ? (
-          <div className="connected">
-            <div className="avatar">{me.name[0]}</div>
-            <div className="pinfo">
-              <strong>{me.name}</strong>
-              <span className="muted small">Холбогдсон · токен энэ хөтөч дээр хадгалагдсан</span>
-            </div>
-            <button className="ghost" onClick={() => loadPages()} disabled={loadingPages}>
-              {loadingPages ? "Татаж байна…" : "Шинэчлэх"}
-            </button>
-            <button className="danger" onClick={disconnect}>
-              Салгах
-            </button>
-          </div>
-        ) : config?.configured ? (
-          <>
-            <p className="muted small">
-              Facebook-ээр нэвтрээд удирдах хуудсуудаа сонгоход шаардлагатай токенууд автоматаар авагдана.
-            </p>
-            <a className="fb-btn" href="/api/auth/login">
-              Facebook-ээр нэвтрэх
-            </a>
-          </>
-        ) : (
-          config && (
-            <p className="note err-note">
-              Facebook холболт бэлэн болоогүй байна.{" "}
-              {admin ? <Link href="/dashboard/system">Системийн тохиргоог шалгах</Link> : "Админд хандана уу."}
-            </p>
-          )
-        )}
-
-        {tokenMsg && <p className={tokenMsg.ok ? "ok" : "err"}>{tokenMsg.text}</p>}
-        {missing.length > 0 && (
-          <p className="err small">
-            Дутуу эрх: {missing.join(", ")}. {config?.configured ? "Салгаад дахин нэвтэрч" : "Токеноо дахин авч"},
-            бүх эрхийг зөвшөөрнө үү.
-          </p>
-        )}
-
-        {/* Pasting a token by hand is for the admin's own tests. */}
-        {!me && admin && (
-          <details className="manual">
-            <summary>Токеноо гараар оруулах</summary>
-            <p className="muted small">
-              Graph API Explorer-оос авсан User Access Token. Шаардлагатай эрхүүд: <code>pages_show_list</code>
-              <code>pages_manage_posts</code>
-              <code>pages_read_engagement</code>
-            </p>
-            <textarea
-              className="token"
-              rows={3}
-              placeholder="EAAG..."
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              maxLength={LIMITS.token}
-              spellCheck={false}
-            />
-            <div className="row">
-              <label className="check">
-                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                Энэ хөтөч дээр хадгалах
-              </label>
-              <div className="spacer" />
-              {config?.configured && (
-                <button className="ghost" onClick={exchangeToken} disabled={!token.trim()}>
-                  Урт хугацааны болгох
-                </button>
-              )}
-              <button onClick={() => loadPages()} disabled={!token.trim() || loadingPages}>
-                {loadingPages ? "Татаж байна…" : "Хуудсаа татах"}
-              </button>
-            </div>
-          </details>
-        )}
       </section>
-
-      {/* STEP 2: PAGES */}
-      {pages.length > 0 && (
-        <section className="card">
-          <h2>
-            <span className="step">2</span> Хуудас сонгох
-            <span className="count">{selected.length} сонгосон</span>
-          </h2>
-          <div className="pages">
-            {pages.map((p) => {
-              const on = selected.includes(p.id);
-              const canCreate = !p.tasks || p.tasks.includes("CREATE_CONTENT");
-              return (
-                <button
-                  key={p.id}
-                  className={`fbpage ${on ? "on" : ""}`}
-                  onClick={() => togglePage(p.id)}
-                  disabled={!canCreate}
-                  title={canCreate ? "" : "Энэ хуудсанд пост хийх эрхгүй"}
-                >
-                  {p.picture?.data?.url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.picture.data.url} alt="" />
-                  ) : (
-                    <div className="avatar">{p.name[0]}</div>
-                  )}
-                  <div className="pinfo">
-                    <strong>{p.name}</strong>
-                    <span className="muted small">{p.category}</span>
-                  </div>
-                  <span className="tick">{on ? "✓" : ""}</span>
-                </button>
-              );
-            })}
-          </div>
-          {pages.length > 1 && (
-            <div className="row">
-              <button className="link" onClick={() => setSelected(pages.map((p) => p.id))}>
-                Бүгдийг сонгох
+      {!l ? (
+        <div className="screen-body">
+          <div className="rest"><Robot size={92} /><p>Зураг, дүүрэг, үнэ гурвыг оруулахад пост бэлэн болно.</p></div>
+          <Link className="pill go" href="/dashboard/listings/new">Шинэ зар оруулах</Link>
+        </div>
+      ) : (
+        <div className="screen-body">
+          <div className="posts">
+            {cards.map((x) => (
+              <button key={x.id} type="button" className={x.id === fresh ? "post-card fresh" : "post-card"} aria-pressed={x === l} onClick={() => setPicked(x.id)}>
+                <Photo name={x.images[0]} />
+                <span>
+                  <strong>{x.title}</strong>
+                  <span>{moneyShort(x.price, x.currency)}</span>
+                  <small><Icon name={x.status === "ready" ? "clock" : "check"} size={18} /> {x.status === "ready" ? "Дараалалд" : x.postedAt ? dateTime(x.postedAt) : "Нийтэлсэн"}</small>
+                </span>
               </button>
-              <button className="link" onClick={() => setSelected([])}>
-                Цуцлах
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* STEP 3: COMPOSER */}
-      {pages.length > 0 && (
-        <section className="card">
-          <h2>
-            <span className="step">3</span> Пост
-          </h2>
-          <textarea
-            rows={6}
-            placeholder="Юу бичих вэ?"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            maxLength={LIMITS.postMessage}
-          />
-          <input
-            type="url"
-            placeholder="Линк (заавал биш): https://..."
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            maxLength={LIMITS.link}
-          />
-          {images.length > 0 && link && (
-            <p className="muted small">Зурагтай пост дээр линк нь текстийн төгсгөлд нэмэгдэнэ.</p>
-          )}
-
-          <div
-            className="drop"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              addImages(e.dataTransfer.files);
-            }}
-          >
-            <label>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                onChange={(e) => {
-                  addImages(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-              Зураг сонгох эсвэл энд чирж оруулах (10 хүртэл, тус бүр 10MB хүртэл)
-            </label>
-          </div>
-          {images.length > 0 && (
-            <div className="thumbs">
-              {previews.map((src, i) => (
-                <div className="thumb" key={src}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" />
-                  <button onClick={() => setImages((imgs) => imgs.filter((_, j) => j !== i))}>×</button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="schedule">
-            <label className="check">
-              <input type="checkbox" checked={scheduleOn} onChange={(e) => enableSchedule(e.target.checked)} />
-              Хуваарьт пост
-            </label>
-            {scheduleOn && (
-              <>
-                <input
-                  type="datetime-local"
-                  value={scheduleAt}
-                  min={minSchedule}
-                  max={maxSchedule}
-                  onChange={(e) => setScheduleAt(e.target.value)}
-                />
-                <span className="muted small">10 минутаас 30 хоногийн дотор</span>
-              </>
-            )}
-          </div>
-
-          <div className="row">
-            <div className="spacer" />
-            <button className="primary" onClick={submit} disabled={!canPost}>
-              {posting
-                ? "Илгээж байна…"
-                : scheduleOn
-                  ? `Хуваарьт оруулах (${selected.length})`
-                  : `Нийтлэх (${selected.length})`}
-            </button>
-          </div>
-
-          {results.length > 0 && (
-            <ul className="results">
-              {results.map((r, i) => (
-                <li key={i} className={r.ok ? "ok" : "err"}>
-                  {r.pageName && <strong>{r.pageName}: </strong>}
-                  {r.text}{" "}
-                  {r.url && (
-                    <a href={r.url} target="_blank" rel="noreferrer">
-                      Facebook дээр нээх
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {results.some((r) => r.ok && r.url) && (
-            <p className="note share-tip">
-              <strong>Групп руу хуваалцах бол:</strong> «Facebook дээр нээх» дарж, постын доорх{" "}
-              <b>Share (Хуваалцах)</b> → <b>Share to a group (Групп руу хуваалцах)</b>-ийг сонгоно уу.
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* STEP 4: SCHEDULED */}
-      {pages.length > 0 && (
-        <section className="card">
-          <h2>
-            <span className="step">4</span> Хуваарьт постууд
-          </h2>
-          <div className="row">
-            <Select
-              aria-label="Хуудас"
-              value={schedPageId}
-              onChange={(v) => {
-                setSchedPageId(v);
-                setScheduled([]);
-              }}
-              options={pages.map((p) => ({ value: p.id, label: p.name }))}
-            />
-            <button className="ghost" onClick={() => loadScheduled()} disabled={loadingSched}>
-              {loadingSched ? "Ачаалж байна…" : "Шинэчлэх"}
-            </button>
-          </div>
-          {schedErr && <p className="err">{schedErr}</p>}
-          {!loadingSched && scheduled.length === 0 && !schedErr && (
-            <p className="muted small">Хуваарьт пост алга (эсвэл &quot;Шинэчлэх&quot; дарна уу).</p>
-          )}
-          <ul className="sched">
-            {scheduled.map((p) => (
-              <li key={p.id}>
-                {p.full_picture && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.full_picture} alt="" />
-                )}
-                <div className="sinfo">
-                  <span className="when">{formatTime(p.scheduled_publish_time)}</span>
-                  <span className="msg">{p.message || <em className="muted">(текстгүй)</em>}</span>
-                </div>
-                <button className="danger" onClick={() => cancelScheduled(p.id)}>
-                  Устгах
-                </button>
-              </li>
             ))}
-          </ul>
-        </section>
+          </div>
+          <div className="post-cols">
+            <article className="fb-post">
+              <header><Face name={agent?.name ?? "А"} size={44} /><p><strong>{agent?.name}</strong>{l.status === "ready" ? "Удахгүй гарна" : l.postedAt ? dateTime(l.postedAt) : ""}</p></header>
+              <details>
+                <summary><span className="fb-text">{text}</span><b>Бүтнээр нь унших</b></summary>
+              </details>
+              {l.images[0] && <Photo name={l.images[0]} />}
+              <footer>
+                {post?.likes != null && <span><i><Icon name="like" size={16} /></i>{post.likes}</span>}
+                {post?.commentCount != null && <span>{post.commentCount} сэтгэгдэл</span>}
+                {link ? <a href={link} target="_blank" rel="noreferrer">Facebook дээр нээх</a> : <Link href={`/dashboard/listings/${l.id}`}>Зараа засах</Link>}
+              </footer>
+            </article>
+            <section>
+              <h2 className="h2">Сэтгэгдэл</h2>
+              {post?.comments.map((c) => (
+                <p key={c.id} className="comment"><strong>{c.author ?? "Facebook хэрэглэгч"}</strong>{c.message || "Зураг эсвэл стикер"}</p>
+              ))}
+              {!post?.comments.length && (
+                <p className="quiet">
+                  {l.status === "ready" ? "Пост гармагц сэтгэгдэл энд орж ирнэ."
+                    : posts === null ? "Facebook-ээс уншиж байна…"
+                    : posts === "none" ? <>Facebook хуудсаа холбовол сэтгэгдэл энд харагдана. <Link href="/dashboard/bot/settings">Холбох</Link></>
+                    : posts === "failed" ? "Facebook-ээс уншиж чадсангүй. Дараа дахин нээж үзнэ үү."
+                    : post ? "Энэ постод сэтгэгдэл хараахан алга."
+                    : "Энэ пост таны холбосон хуудасны сүүлийн постуудад алга."}
+                </p>
+              )}
+            </section>
+            <section>
+              <h2 className="h2">Группт тавих {shared && shared.groups.length > 0 && `${doneGroups}/${shared.groups.length}`}</h2>
+              <p className="quiet">Үүнийг та өөрөө тавина. Текст, зураг бэлэн.</p>
+              <ul className="group-list">
+                {shared?.groups.map((g) => (
+                  <li key={g.id}>
+                    <Link href={`/dashboard/listings/${l.id}/share`} className={recent.has(g.id) ? "done" : ""}>
+                      <span>{g.name}</span>
+                      {recent.has(g.id) ? <i><Icon name="check" size={22} /><span className="sr-only">Тавьсан</span></i> : <b>Тавих</b>}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {shared && <Link className="add-group" href="/dashboard/groups"><Icon name="plus" size={20} /> {shared.groups.length ? "Групп нэмэх, засах" : "Эхний группээ нэмэх"}</Link>}
+              {shared && shared.groups.length > 0 && <ReminderSetting />}
+            </section>
+          </div>
+        </div>
       )}
-
-
-      <footer className="muted small">
-        Хуудасны токенууд серверт шифрлэгдэж хадгалагдана. <a href="/privacy">Нууцлалын бодлого</a>
-      </footer>
-    </main>
+    </div>
   );
 }

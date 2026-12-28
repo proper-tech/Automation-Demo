@@ -290,6 +290,10 @@ function leadText(c: BotConfig, payload: string, text: string) {
   return GREETING.test(text) ? "" : text;
 }
 
+// The answer is already sent: failing to keep a copy must not look like a failed answer.
+const logAnswer = (page: PageWithToken, sender: string, said: string, reply: string | null) =>
+  addMessages(page.id, sender, said.slice(0, 2000), reply && reply.slice(0, 1900), true).catch((err) => console.error(`[bot] page ${page.id}: answer not kept:`, err));
+
 async function answer(page: PageWithToken, sender: string, payload: string, text: string, base: string) {
   const c = page.config;
   const recipient = { id: sender };
@@ -298,6 +302,7 @@ async function answer(page: PageWithToken, sender: string, payload: string, text
     if (payload === OPERATOR && c.operatorEnabled) {
       await startHandoff(page.id, sender, c.handoffHours);
       await sendText(page, recipient, c.operatorReply, false);
+      await logAnswer(page, sender, c.operatorTitle, c.operatorReply);
       return;
     }
     // Any other button means the person is back with the bot.
@@ -305,20 +310,24 @@ async function answer(page: PageWithToken, sender: string, payload: string, text
     const item = payload.startsWith(MENU_PREFIX)
       ? c.menu.find((x) => x.id === payload.slice(MENU_PREFIX.length))
       : undefined;
-    if (item && c.menuEnabled) await sendText(page, recipient, item.reply, true);
-    else await sendText(page, recipient, c.greeting, true);
+    if (item && c.menuEnabled) {
+      await sendText(page, recipient, item.reply, true);
+      await logAnswer(page, sender, item.title, item.reply);
+    } else await sendText(page, recipient, c.greeting, true);
     return;
   }
 
   if (!text) return; // photos, stickers, etc. are left to a person
-  if (await inHandoff(page.id, sender)) return; // a staff member is handling this chat
+  if (await inHandoff(page.id, sender)) return logAnswer(page, sender, text, null); // a staff member is handling this chat
 
   if (GREETING.test(text)) {
     await sendText(page, recipient, c.greeting, true);
+    await logAnswer(page, sender, text, c.greeting);
     return;
   }
 
-  if (!c.aiEnabled || (!c.knowledge && !(await hasSources(page.id)))) return; // free text without AI is left to a person
+  // Free text without AI is left to a person.
+  if (!c.aiEnabled || (!c.knowledge && !(await hasSources(page.id)))) return logAnswer(page, sender, text, null);
   const payer = page.agentIds[0];
   if (!payer) return;
 
@@ -333,6 +342,7 @@ async function answer(page: PageWithToken, sender: string, payload: string, text
   } catch (e) {
     // Never leave the person without an answer; the reason is shown on the "Чатбот" page.
     await sendText(page, recipient, c.aiFallback, true);
+    await logAnswer(page, sender, text, c.aiFallback);
     if (e instanceof NoCreditsError) throw new Error("AI кредит дууссан тул чатбот AI-аар хариулж чадсангүй");
     throw e;
   }

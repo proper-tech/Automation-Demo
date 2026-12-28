@@ -42,7 +42,7 @@ async function rememberPages(agentId: string, userToken: string) {
 // through a short-lived httpOnly cookie (never through the URL).
 export async function GET(req: NextRequest) {
   const fail = (reason: string) => {
-    const res = NextResponse.redirect(new URL(`/dashboard/facebook?auth_error=${reason}`, req.url));
+    const res = NextResponse.redirect(new URL(`/dashboard/facebook/manual?auth_error=${reason}`, req.url));
     res.cookies.delete(STATE_COOKIE);
     return res;
   };
@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
 
     // Started from the chatbot page? Go back there.
     const toBot = req.cookies.get(NEXT_COOKIE)?.value === "bot";
-    const target = toBot ? `/dashboard/bot?connected=${stored ? "1" : "0"}` : "/dashboard/facebook?auth=ok";
+    const target = toBot ? `/dashboard/bot/settings?connected=${stored ? "1" : "0"}` : "/dashboard/facebook/manual?auth=ok";
     const res = NextResponse.redirect(new URL(target, req.url));
     res.cookies.delete(STATE_COOKIE);
     res.cookies.delete(NEXT_COOKIE);

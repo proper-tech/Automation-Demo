@@ -311,6 +311,14 @@ CREATE TABLE IF NOT EXISTS bot_handoffs (
   until timestamptz NOT NULL,
   PRIMARY KEY (page_id, sender_id)
 );
+-- true: the agent took the chat over. false: the person asked for the agent and is waiting.
+ALTER TABLE bot_handoffs ADD COLUMN IF NOT EXISTS by_agent boolean NOT NULL DEFAULT false;
+-- Ready-made answers (menu buttons, greeting). Shown in the chat view, never sent to the AI as history.
+ALTER TABLE bot_messages ADD COLUMN IF NOT EXISTS auto boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS bot_messages_day ON bot_messages (page_id, created_at);
+-- The KPI score has five targets (lib/kpi.ts); the first three were here already.
+ALTER TABLE goals ADD COLUMN IF NOT EXISTS viewings integer;
+ALTER TABLE goals ADD COLUMN IF NOT EXISTS shares integer;
 `;
 
 const DATA_DIR = path.join(process.cwd(), "data");

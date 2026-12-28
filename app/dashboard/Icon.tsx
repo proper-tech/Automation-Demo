@@ -35,6 +35,12 @@ const PATHS = {
   pulse: "M22 12h-4l-3 9L9 3l-3 9H2",
   chart: "M3 21h18M6 21v-7M12 21V4M18 21V10",
   chevron: "M6 9l6 6 6-6",
+  close: "M6 6l12 12M18 6 6 18",
+  back: "M15 18l-6-6 6-6",
+  replay: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
+  like: "M7 22V11l4-9a3 3 0 0 1 3 3v4h5.5a2 2 0 0 1 2 2.3l-1.4 9a2 2 0 0 1-2 1.7zM7 22H3V11h4",
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
+  facebook: "M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z",
   sort: "M3 6h13M3 12h9M3 18h5M17 10V20M14 17l3 3 3-3",
 } as const;
 
