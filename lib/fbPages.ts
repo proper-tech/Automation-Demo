@@ -119,27 +119,31 @@ export async function firstTime(eventId: string) {
 export async function recentMessages(pageId: string, senderId: string, limit = 6) {
   const rows = await query(
     `SELECT role, content FROM bot_messages
-     WHERE page_id = $1 AND sender_id = $2 AND created_at > now() - interval '24 hours'
+     WHERE page_id = $1 AND sender_id = $2 AND NOT auto AND created_at > now() - interval '24 hours'
      ORDER BY id DESC LIMIT $3`,
     [pageId, senderId, limit],
   );
   return rows.reverse().map((r) => ({ role: r.role as "user" | "assistant", content: r.content as string }));
 }
 
-export async function addMessages(pageId: string, senderId: string, userText: string, reply: string) {
+// auto: a ready-made answer, or none at all (reply is null). It is kept for the agent to read but is no AI history.
+export async function addMessages(pageId: string, senderId: string, userText: string, reply: string | null, auto = false) {
   await query(
-    `INSERT INTO bot_messages (page_id, sender_id, role, content) VALUES ($1, $2, 'user', $3), ($1, $2, 'assistant', $4)`,
-    [pageId, senderId, userText, reply],
+    `INSERT INTO bot_messages (page_id, sender_id, role, content, auto)
+     SELECT $1, $2, x.role, x.content, $5::boolean FROM (VALUES (1, 'user', $3::text), (2, 'assistant', $4::text)) AS x (n, role, content)
+     WHERE x.content IS NOT NULL ORDER BY x.n`,
+    [pageId, senderId, userText, reply, auto],
   );
   // Conversation history is kept for 30 days, for everyone (lib/db.ts also cleans up at start).
   await query(`DELETE FROM bot_messages WHERE created_at < now() - interval '30 days'`);
 }
 
-export async function startHandoff(pageId: string, senderId: string, hours: number) {
+export async function startHandoff(pageId: string, senderId: string, hours: number, byAgent = false) {
   await query(
-    `INSERT INTO bot_handoffs (page_id, sender_id, until) VALUES ($1, $2, now() + ($3::text || ' hours')::interval)
-     ON CONFLICT (page_id, sender_id) DO UPDATE SET until = EXCLUDED.until`,
-    [pageId, senderId, String(hours)],
+    `INSERT INTO bot_handoffs (page_id, sender_id, until, by_agent)
+     VALUES ($1, $2, now() + ($3::text || ' hours')::interval, $4::boolean)
+     ON CONFLICT (page_id, sender_id) DO UPDATE SET until = EXCLUDED.until, by_agent = EXCLUDED.by_agent`,
+    [pageId, senderId, String(hours), byAgent],
   );
 }
 

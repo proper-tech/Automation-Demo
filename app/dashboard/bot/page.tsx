@@ -1,541 +1,197 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { BotConfig, LIMITS, MenuItem, Provider } from "@/lib/botConfig";
-import { Icon, type IconName } from "../Icon";
-import { Loading } from "../Loading";
-import { Activity } from "./Activity";
-import { AiSetup } from "./AiSetup";
-import { api, explainError, json } from "./api";
-import { Handoffs } from "./Handoffs";
-import { Sources } from "./Sources";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Chat, ChatMessage } from "@/lib/chats";
+import { dayLabel, timeOf } from "@/lib/format";
+import { Robot } from "../../components/Robot";
 import { Select } from "../../components/Select";
-import { TestChat } from "./TestChat";
+import { Icon } from "../Icon";
+import { Loading } from "../Loading";
+import { BigSwitch, Face, Photo } from "../ui";
+import { api, json } from "./api";
 
-type PageSummary = {
-  id: string;
-  name: string;
-  pictureUrl: string | null;
-  active: boolean;
-  lastError: string | null;
-};
+type Page = { id: string; name: string; active: boolean; lastError: string | null };
+type Chats = { chats: Chat[]; today: { answers: number; clients: number; phones: number } };
+type Talk = { messages: ChatMessage[]; url: string | null; snippet: string };
 
-type BotData = {
-  config: BotConfig;
-  active: boolean;
-  lastError: string | null;
-  problems: string[];
-  providers: { gemini: boolean; anthropic: boolean };
-  keys: { provider: Provider; last4: string }[];
-  creditsPerReply: number;
-};
+const SETTINGS = "/dashboard/bot/settings";
+const REFRESH_MS = 20_000;
+const keyOf = (c: Pick<Chat, "pageId" | "senderId">) => `${c.pageId}.${c.senderId}`;
+const LABEL = { waiting: "Таныг хүлээж байна", agent: "Та өөрөө хариулж байна" };
 
-type ServerInfo = {
-  configured: boolean;
-  botReady: boolean;
-  admin?: object; // only sent to admins
-};
-
-type Msg = { ok: boolean; text: string } | null;
-
-const newId = () => Math.random().toString(36).slice(2, 10);
-const CONNECT_URL = "/api/auth/login?next=bot";
-
-const KNOWLEDGE_TEMPLATE = `Бидний тухай
-Нэр:
-Юу хийдэг:
-Хаяг:
-Утас:
-Ажиллах цаг:
-
-Үнэ
-(бараа, үйлчилгээ бүрийг нэг мөрөнд)
-
-Захиалга
-(хэрхэн захиалах, урьдчилгаа)
-
-Хүргэлт
-(үнэ, хугацаа)
-
-Төлбөр
-(данс, QPay, бэлэн)
-
-Буцаалт, солилт
-`;
-
-function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={on ? "switch on" : "switch"} onClick={() => onChange(!on)} disabled={disabled}>
-      <span />
-    </button>
-  );
-}
-
-// One chatbot feature: a row with its on/off switch, and its settings underneath when opened.
-function Feature({
-  icon, title, summary, on, onToggle, open, onOpen, children,
-}: {
-  icon: IconName; title: string; summary: string; on: boolean; onToggle: (v: boolean) => void;
-  open: boolean; onOpen: () => void; children: React.ReactNode;
-}) {
-  return (
-    <section className={open ? "card feature open" : "card feature"}>
-      <div className="feature-head">
-        <button type="button" className="feature-open" aria-expanded={open} onClick={onOpen}>
-          <span className={on ? "feature-icon on" : "feature-icon"}><Icon name={icon} /></span>
-          <span className="feature-text">
-            <strong>{title}</strong>
-            <span className="muted small">{summary}</span>
-          </span>
-          <span className="feature-more">{open ? "Хаах" : "Тохируулах"}</span>
-        </button>
-        <Switch on={on} onChange={onToggle} label={title} />
-      </div>
-      {open && <div className="feature-body">{children}</div>}
-    </section>
-  );
-}
-type FeatureId = "menu" | "ai" | "comment" | "operator";
-
-export default function BotPage() {
-  const [pages, setPages] = useState<PageSummary[] | null>(null);
-  const [server, setServer] = useState<ServerInfo | null>(null);
+export default function ChatsPage() {
+  const [pages, setPages] = useState<Page[] | null>(null);
   const [pageId, setPageId] = useState("");
-  const [data, setData] = useState<BotData | null>(null);
-  const [config, setConfig] = useState<BotConfig | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState("");
-  const [msg, setMsg] = useState<Msg>(null);
-  const [docs, setDocs] = useState(0); // attached documents
-  const [open, setOpen] = useState<FeatureId | null>(null);
+  const [data, setData] = useState<Chats | null>(null);
+  const [picked, setPicked] = useState("");
+  const [talk, setTalk] = useState<{ key: string; data: Talk } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [loadErr, setLoadErr] = useState("");
+  const pane = useRef<HTMLDivElement>(null);
 
-  async function loadPages() {
-    const d = await api<{ pages: PageSummary[] }>("/api/bot/pages");
-    setPages(d.pages);
-    setPageId((cur) => (d.pages.some((p) => p.id === cur) ? cur : d.pages[0]?.id ?? ""));
-  }
-
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    const connected = new URLSearchParams(window.location.search).get("connected");
-    if (connected) {
-      window.history.replaceState(null, "", window.location.pathname);
-      setMsg(
-        connected === "1"
-          ? { ok: true, text: "Facebook хуудсууд холбогдлоо." }
-          : { ok: false, text: "Хуудсуудыг хадгалж чадсангүй. Дахин холбож үзнэ үү." },
-      );
+  const load = useCallback(async () => {
+    try {
+      const [p, c] = await Promise.all([
+        api<{ pages: Page[] }>("/api/bot/pages"),
+        api<Chats>(`/api/bot/chats?tz=${new Date().getTimezoneOffset()}`),
+      ]);
+      setPages(p.pages);
+      setPageId((cur) => (p.pages.some((x) => x.id === cur) ? cur : p.pages[0]?.id ?? ""));
+      setData(c);
+      setLoadErr("");
+    } catch (e) {
+      setLoadErr(e instanceof TypeError ? "Ачаалж чадсангүй. Интернэтээ шалгана уу." : (e as Error).message);
     }
-    api<ServerInfo>("/api/auth/config").then(setServer).catch(() => undefined);
-    loadPages().catch((e) => setMsg({ ok: false, text: (e as Error).message }));
   }, []);
 
+  // New messages arrive while the page is open, and while the agent answers in Messenger.
   useEffect(() => {
-    if (!pageId) {
-      setData(null);
-      setConfig(null);
-      return;
-    }
+    setPicked(new URLSearchParams(window.location.search).get("chat") ?? "");
+    load();
+    const id = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+    window.addEventListener("focus", load);
+    return () => { clearInterval(id); window.removeEventListener("focus", load); };
+  }, [load]);
+
+  const chat = data?.chats.find((c) => keyOf(c) === picked) ?? data?.chats[0];
+  const key = chat ? keyOf(chat) : "";
+  const at = chat?.at;
+  useEffect(() => {
+    if (!key) return;
     let stale = false;
-    setDocs(0);
-    setData(null);
-    setConfig(null);
-    api<BotData>(`/api/bot?pageId=${encodeURIComponent(pageId)}`)
-      .then((d) => {
+    const [p, s] = key.split(".");
+    api<Talk>(`/api/bot/chats?pageId=${encodeURIComponent(p)}&senderId=${encodeURIComponent(s)}`)
+      .then((d) => !stale && setTalk({ key, data: d }))
+      .catch((e) => {
         if (stale) return;
-        setData(d);
-        setConfig(d.config);
-        setDirty(false);
-      })
-      .catch((e) => !stale && setMsg({ ok: false, text: (e as Error).message }));
-    return () => {
-      stale = true;
-    };
-  }, [pageId]);
+        setErr((e as Error).message);
+        setTalk((t) => (t?.key === key ? t : { key, data: { messages: [], url: null, snippet: "" } })); // keep what is already on screen
+      });
+    return () => { stale = true; };
+  }, [key, at]); // read again when this person writes something new
 
-  function set<K extends keyof BotConfig>(key: K, value: BotConfig[K]) {
-    setConfig((c) => (c ? { ...c, [key]: value } : c));
-    setDirty(true);
-  }
-  function patch(p: Partial<BotConfig>) {
-    setConfig((c) => (c ? { ...c, ...p } : c));
-    setDirty(true);
-  }
-  // Switching a feature on opens its settings, so the next thing to fill in is in view.
-  function toggleFeature(id: FeatureId, key: "menuEnabled" | "aiEnabled" | "commentEnabled" | "operatorEnabled", on: boolean) {
-    set(key, on);
-    if (on) setOpen(id);
-  }
-  function setItem(id: string, patch: Partial<MenuItem>) {
-    if (config) set("menu", config.menu.map((m) => (m.id === id ? { ...m, ...patch } : m)));
-  }
-  // Attaching or removing documents can settle or create a "before you switch it on" problem.
-  function refreshProblems() {
-    api<BotData>(`/api/bot?pageId=${encodeURIComponent(pageId)}`)
-      .then((d) => setData((cur) => (cur ? { ...cur, problems: d.problems } : cur)))
-      .catch(() => undefined);
-  }
-  function moveItem(index: number, by: number) {
-    if (!config) return;
-    const list = [...config.menu];
-    const target = index + by;
-    if (target < 0 || target >= list.length) return;
-    [list[index], list[target]] = [list[target], list[index]];
-    set("menu", list);
-  }
+  const count = talk?.key === key ? talk.data.messages.length : 0;
+  useEffect(() => { pane.current?.scrollTo({ top: pane.current.scrollHeight }); }, [key, count]);
 
-  async function save() {
-    if (!config) return false;
-    setBusy("save");
-    setMsg(null);
+  if (loadErr && !data) return <div className="page"><p className="note err-note">{loadErr}</p></div>;
+  if (!pages || !data) return <Loading rows={3} />;
+
+  const page = pages.find((p) => p.id === pageId);
+  const waiting = data.chats.filter((c) => c.state === "waiting").length;
+  const on = pages.some((p) => p.active);
+  const t = data.today;
+
+  async function act(work: () => Promise<unknown>) {
+    setBusy(true);
+    setErr("");
     try {
-      const r = await api<{ config: BotConfig; problems: string[] }>("/api/bot", json("PUT", { pageId, config }));
-      setConfig(r.config);
-      setData((d) => (d ? { ...d, config: r.config, problems: r.problems, lastError: null } : d));
-      setDirty(false);
-      setMsg({ ok: true, text: "Хадгаллаа." });
-      loadPages().catch(() => undefined);
-      return true;
+      await work();
+      await load();
     } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
-      return false;
-    } finally {
-      setBusy("");
+      // A network failure comes in English; everything the app says itself is in Mongolian.
+      const said = (e as Error).message;
+      setErr(/[а-яөү]/i.test(said) ? said : "Болсонгүй. Facebook эсвэл интернэтийн холболт тасарсан байж магадгүй. Дахин дарна уу.");
     }
+    setBusy(false);
   }
+  const toggle = (next: boolean) => act(() => api("/api/bot", json("POST", { pageId, action: next ? "activate" : "deactivate" })));
+  const hand = (c: Chat, toAgent: boolean) => act(() => api("/api/bot/handoffs", json(toAgent ? "POST" : "DELETE", { pageId: c.pageId, senderId: c.senderId })));
 
-  async function toggleActive(activate: boolean) {
-    if (activate && dirty && !(await save())) return;
-    setBusy("active");
-    setMsg(null);
-    try {
-      const r = await api<{ active: boolean }>(
-        "/api/bot",
-        json("POST", { pageId, action: activate ? "activate" : "deactivate" }),
-      );
-      setData((d) => (d ? { ...d, active: r.active, lastError: null } : d));
-      setMsg({ ok: true, text: r.active ? "Чатбот аслаа." : "Чатбот унтарлаа." });
-      loadPages().catch(() => undefined);
-    } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function disconnect() {
-    const page = pages?.find((p) => p.id === pageId);
-    if (!page) return;
-    if (!confirm(`"${page.name}" хуудсыг салгах уу? Чатбот зогсож, тохиргоо болон ярианы түүх устана.`)) return;
-    try {
-      await api("/api/bot/pages", json("DELETE", { pageId }));
-      setMsg({ ok: true, text: "Хуудас салгагдлаа." });
-      await loadPages();
-    } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
-    }
-  }
-
-  const page = pages?.find((p) => p.id === pageId);
-  const error = data?.lastError ? explainError(data.lastError) : null;
-  const toggle = (id: FeatureId) => setOpen((o) => (o === id ? null : id));
+  const title = !pages.length ? "Би таны оронд хариулж чадна"
+    : waiting ? `${waiting} хүн таныг хүлээж байна`
+    : !on ? "Би амарч байна"
+    : data.chats.some((c) => c.unanswered && c.state === "bot") ? "Би хариулж чадаагүй мессеж байна" : data.chats.length ? "Би бүгдэд нь хариулж байна" : "Би бэлэн, хүн бичихийг хүлээж байна";
+  const line = !pages.length ? "Facebook хуудсаа холбоход Messenger-ээр бичсэн хүн бүрд өдөр шөнөгүй хариулна."
+    : t.answers || t.clients ? `Өнөөдөр ${t.answers} удаа хариулж, ${t.clients} шинэ үйлчлүүлэгч бүртгэж, ${t.phones} утас авсан`
+    : on ? "Өнөөдөр хараахан хариулсан мессеж алга" : "Унтраалттай үед хэнд ч хариулахгүй";
+  const shown = talk?.key === key ? talk.data : null;
 
   return (
-    <div className="page narrow bot-page">
-      <header className="page-head">
-        <div>
-          <h1>Чатбот</h1>
-          <p className="muted">Messenger болон сэтгэгдэлд таны өмнөөс автоматаар хариулна.</p>
+    <div className="screen">
+      <section className="band chat">
+        <div className="band-row">
+          <div className="band-title">
+            <Robot size={96} asleep={pages.length > 0 && !on} />
+            <div><h1>{title}</h1><p>{line}</p></div>
+          </div>
+          {page && (
+            <div className="band-side">
+              {pages.length > 1 && <Select aria-label="Хуудас" value={pageId} onChange={setPageId} options={pages.map((p) => ({ value: p.id, label: p.name }))} />}
+              <BigSwitch on={page.active} onChange={toggle} disabled={busy} label={page.active ? "Чатбот асаалттай" : "Чатбот унтраалттай"} />
+              <Link className="band-link" href={SETTINGS}><Icon name="settings" size={20} /> Хариултаа тохируулах</Link>
+            </div>
+          )}
         </div>
-        {pages && pages.length > 0 && (
-          <div className="head-actions">
-            <a className="btn ghost" href={CONNECT_URL}>
-              <Icon name="plus" /> Хуудас нэмэх
-            </a>
-          </div>
+        {(err || page?.lastError) && (
+          <p className="band-err" role="alert">{err || "Чатбот сүүлд хариулж чадсангүй."} <Link href={SETTINGS}>Тохиргоо нээх</Link></p>
         )}
-      </header>
+      </section>
 
-      {msg && <p className={msg.ok ? "note ok-note" : "note err-note"}>{msg.text}</p>}
-
-      {server && !server.botReady && (
-        <p className="note err-note">
-          Чатбот одоогоор мессеж хүлээн авахгүй байна. Тохиргоогоо хадгалж болно.{" "}
-          {server.admin ? <Link href="/dashboard/system">Системийн тохиргоог шалгах</Link> : "Админд хандана уу."}
-        </p>
-      )}
-
-      {pages === null && !msg && <Loading rows={3} bare />}
-
-      {pages && pages.length === 0 && (
-        <section className="card">
-          <h2>Facebook хуудсаа холбох</h2>
-          <p className="muted">
-            Facebook-ээр нэвтэрч чатбот ажиллуулах хуудсуудаа сонгоно. Хуудасны токен серверт шифрлэгдэж хадгалагдана,
-            ингэснээр таныг байхгүй үед ч бот хариулна.
-          </p>
-          {server && !server.configured ? (
-            <p className="note err-note">Facebook холболт бэлэн болоогүй байна. Админд хандана уу.</p>
-          ) : (
-            <a className="fb-btn" href={CONNECT_URL}>
-              Facebook хуудсаа холбох
-            </a>
-          )}
-          <p className="muted small">
-            «Facebook пост» дээр өмнө нь холбогдсон байсан ч чатботод зориулж нэг удаа дахин холбох шаардлагатай: мессеж
-            илгээх зэрэг нэмэлт эрх хэрэгтэй.
-          </p>
-        </section>
-      )}
-
-      {pages && pages.length > 0 && (
-        <section className="card bot-status">
-          <div className="bot-status-row">
-            {page?.pictureUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="bot-pic" src={page.pictureUrl} alt="" />
-            ) : (
-              <div className="avatar bot-pic">{page?.name[0]}</div>
-            )}
-            <div className="bot-name">
-              {pages.length > 1 ? (
-                <Select
-                  aria-label="Хуудас"
-                  value={pageId}
-                  onChange={(v) => {
-                    if (dirty && !confirm("Хадгалаагүй өөрчлөлт устана. Өөр хуудас руу шилжих үү?")) return;
-                    setPageId(v);
-                  }}
-                  options={pages.map((p) => ({ value: p.id, label: p.name }))}
-                />
-              ) : (
-                <strong>{page?.name}</strong>
-              )}
-              {data && (
-                <span className={data.active ? "ok small" : "muted small"}>
-                  {busy === "active" ? "Түр хүлээнэ үү…" : data.active ? "Ажиллаж байна" : "Унтраалттай"}
-                </span>
-              )}
-            </div>
-            {data && <Switch on={data.active} onChange={toggleActive} label="Чатбот" disabled={busy !== ""} />}
-          </div>
-          {data && !data.active && data.problems.length > 0 && !dirty && (
-            <div className="bot-todo">
-              <strong>Асаахын өмнө:</strong>
-              <ul>
-                {data.problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {error && (
-            <div className="note err-note">
-              {error.text}{" "}
-              {error.reconnect && <a href={CONNECT_URL}>Дахин холбох</a>}
-              <details>
-                <summary className="muted small">Дэлгэрэнгүй</summary>
-                <p className="small">{data?.lastError}</p>
-              </details>
-            </div>
-          )}
-        </section>
-      )}
-
-      {config && data && (
-        <>
-          <Handoffs key={`handoffs-${pageId}`} pageId={pageId} enabled={data.config.operatorEnabled} />
-
-          <Feature
-            icon="menu"
-            title="Цэсийн товчнууд"
-            summary={config.menuEnabled ? (config.menu.length ? config.menu.map((m) => m.title || "…").join(" · ") : "Товч нэмээгүй байна") : "Товч дарахад бэлэн хариу илгээнэ"}
-            on={config.menuEnabled}
-            onToggle={(v) => toggleFeature("menu", "menuEnabled", v)}
-            open={open === "menu"}
-            onOpen={() => toggle("menu")}
-          >
-                <label className="field">
-                  <span>Мэндчилгээ</span>
-                  <textarea rows={2} value={config.greeting} onChange={(e) => set("greeting", e.target.value)} />
-                </label>
-                {config.menu.map((item, i) => (
-                  <div className="bot-item" key={item.id}>
-                    <div className="row">
-                      <input
-                        type="text"
-                        placeholder="Товчны нэр (жишээ: Үнэ)"
-                        maxLength={LIMITS.title}
-                        value={item.title}
-                        onChange={(e) => setItem(item.id, { title: e.target.value })}
-                      />
-                      <button className="ghost" title="Дээш" onClick={() => moveItem(i, -1)} disabled={i === 0}>
-                        ↑
-                      </button>
-                      <button className="ghost" title="Доош" onClick={() => moveItem(i, 1)} disabled={i === config.menu.length - 1}>
-                        ↓
-                      </button>
-                      <button className="danger" title="Устгах" onClick={() => set("menu", config.menu.filter((m) => m.id !== item.id))}>
-                        ×
-                      </button>
-                    </div>
-                    <textarea
-                      rows={3}
-                      placeholder="Энэ товчийг дарахад илгээх хариу"
-                      maxLength={LIMITS.reply}
-                      value={item.reply}
-                      onChange={(e) => setItem(item.id, { reply: e.target.value })}
-                    />
-                  </div>
-                ))}
-                {config.menu.length < LIMITS.menuItems && (
-                  <button className="ghost" onClick={() => set("menu", [...config.menu, { id: newId(), title: "", reply: "" }])}>
-                    + Товч нэмэх
-                  </button>
-                )}
-                <p className="muted small">Товчны нэр {LIMITS.title} тэмдэгт хүртэл. Нэр эсвэл хариу нь хоосон товч хадгалагдахгүй.</p>
-          </Feature>
-
-          <Feature
-            icon="spark"
-            title="AI хариулт"
-            summary={config.aiEnabled ? (config.knowledge || docs > 0 ? `Таны мэдээллээс хариулна${docs > 0 ? ` · ${docs} файл` : ""}` : "Бизнесийнхээ мэдээллийг бичнэ үү") : "Чөлөөт асуултад AI хариулна"}
-            on={config.aiEnabled}
-            onToggle={(v) => toggleFeature("ai", "aiEnabled", v)}
-            open={open === "ai"}
-            onOpen={() => toggle("ai")}
-          >
-            <AiSetup
-              key={pageId}
-              config={config}
-              patch={patch}
-              initialKeys={data.keys}
-              platformReady={data.providers.gemini || data.providers.anthropic}
-              credits={data.creditsPerReply}
-            />
-            <label className="field">
-              <span className="bot-label">Бизнесийн мэдээлэл</span>
-              <span className="muted small">AI зөвхөн энд бичсэн болон доор хавсаргасан мэдээллээс хариулна. Дотоод, нууц мэдээлэл бүү оруул.</span>
-              <textarea
-                rows={10}
-                maxLength={LIMITS.knowledge}
-                placeholder="Жишээ: Хүргэлт 5,000₮, 1-2 хоногт хүргэнэ."
-                value={config.knowledge}
-                onChange={(e) => set("knowledge", e.target.value)}
-              />
-            </label>
-            {!config.knowledge.trim() && docs === 0 && (
-              <button type="button" className="ghost template" onClick={() => set("knowledge", KNOWLEDGE_TEMPLATE)}>
-                Бэлэн загвар оруулах
+      {!pages.length ? (
+        <div className="screen-body">
+          <h2 className="h2">Эхлэхэд гурван алхам</h2>
+          <ol className="first-steps">
+            <li><strong>Facebook хуудсаа холбоно</strong>Нэг удаа нэвтэрч, хуудсаа сонгоно.</li>
+            <li><strong>Мэдээллээ бичнэ</strong>Би зөвхөн таны бичсэн мэдээлэл, заруудаас хариулна.</li>
+            <li><strong>Асаана</strong>Хүн тантай ярихыг хүсвэл энд харагдана.</li>
+          </ol>
+          <Link className="pill chat-go" href={SETTINGS}>Хуудсаа холбох</Link>
+        </div>
+      ) : !chat ? (
+        <div className="screen-body"><div className="rest"><Robot size={92} asleep={!on} /><p>{on ? "Messenger-ээр бичсэн хүн бүр энд харагдана." : "Чатботоо асаавал Messenger-ээр бичсэн хүн бүр энд харагдана."}</p></div></div>
+      ) : (
+        <div className="screen-body talks">
+          <div className="people">
+            {data.chats.map((c) => (
+              <button key={keyOf(c)} type="button" className={`person ${c.state}`} aria-pressed={c === chat} onClick={() => { setPicked(keyOf(c)); setErr(""); }}>
+                <Face name={c.name} id={c.senderId} />
+                <span><strong>{c.name}</strong><small>{c.state !== "bot" ? LABEL[c.state] : c.unanswered ? `Бот хариулаагүй: ${c.last}` : c.last || "Бот хариулж байна"}</small></span>
+                {c.state === "waiting" && <i className="ring" />}
               </button>
-            )}
-            <div className="bot-option">
-              <div>
-                <span className="bot-label">Байр хайж байгаа хүнд зар илгээх</span>
-                <p className="muted small">«Хан-Уулд 3 өрөө, 300 сая хүртэл» гэж бичвэл таны нийтэлсэн болон удахгүй нийтлэгдэх заруудаас тохирох 5-ыг илгээнэ. 5 зар олдохгүй бол хамгийн ойролцоо 3 хүртэл зарыг ялгаатай нь нэмнэ. Ноорог, зарагдсан зар орохгүй.</p>
-              </div>
-              <Switch on={config.listingsEnabled} onChange={(v) => set("listingsEnabled", v)} label="Байр хайж байгаа хүнд зар илгээх" />
+            ))}
+          </div>
+          <section className="talk" aria-label={`${chat.name}, яриа`}>
+            <header>
+              <strong>{chat.name}</strong>
+              {chat.clientId && <Link href={`/dashboard/clients/${chat.clientId}`}>Үйлчлүүлэгчийн хуудас</Link>}
+            </header>
+            <div className="talk-lines" ref={pane} tabIndex={0}>
+              {!shown && <p className="talk-note">Ачаалж байна…</p>}
+              {shown?.messages.map((m, i) => {
+                const newDay = i === 0 || dayLabel(m.at) !== dayLabel(shown.messages[i - 1].at);
+                return (
+                  <div key={m.id} className={`line ${m.role}`}>
+                    {newDay && <p className="talk-note">{dayLabel(m.at)}</p>}
+                    {m.text && <p className="line-text">{m.text}</p>}
+                    {m.cards.length > 0 && (
+                      <div className="line-cards">
+                        {m.cards.map((k) => (
+                          <Link key={k.id} href={`/dashboard/listings/${k.id}`}><Photo name={k.image} /><span>{k.title}</span></Link>
+                        ))}
+                      </div>
+                    )}
+                    <time dateTime={m.at}>{timeOf(m.at)}</time>
+                  </div>
+                );
+              })}
+              {shown && shown.messages.length === 0 && <p className="talk-note">{shown.snippet ? `Сүүлийн мессеж: «${shown.snippet}»` : "Хадгалсан яриа алга. Бүтнээр нь Messenger дээрээс харна уу."}</p>}
             </div>
-            <Sources
-              key={`docs-${pageId}`}
-              pageId={pageId}
-              onChange={(n) => {
-                setDocs(n);
-                if ((n > 0) !== (docs > 0)) refreshProblems();
-              }}
-            />
-            <TestChat pageId={pageId} config={config} credits={data.creditsPerReply} />
-            <details className="manual">
-              <summary>Нэмэлт тохиргоо</summary>
-              <label className="field">
-                <span>Мэдэхгүй үед өгөх хариу</span>
-                <textarea rows={2} value={config.aiFallback} onChange={(e) => set("aiFallback", e.target.value)} />
-              </label>
-              <label className="field">
-                <span>AI-д өгөх нэмэлт заавар (заавал биш)</span>
-                <textarea
-                  rows={3}
-                  maxLength={LIMITS.rules}
-                  placeholder="Жишээ: Захиалга өгөхийг хүсвэл утасны дугаарыг нь асуу."
-                  value={config.aiRules}
-                  onChange={(e) => set("aiRules", e.target.value)}
-                />
-              </label>
-            </details>
-          </Feature>
-
-          <Feature
-            icon="chat"
-            title="Сэтгэгдэлд хариулах"
-            summary={config.commentEnabled ? (config.commentKeywords ? `Түлхүүр үг: ${config.commentKeywords}` : "Бүх сэтгэгдэлд хариулна") : "Сэтгэгдэл бичсэн хүнд чатаар мэдээлэл илгээнэ"}
-            on={config.commentEnabled}
-            onToggle={(v) => toggleFeature("comment", "commentEnabled", v)}
-            open={open === "comment"}
-            onOpen={() => toggle("comment")}
-          >
-                <label className="field">
-                  <span>Ямар үг орсон сэтгэгдэлд хариулах вэ? (таслалаар; хоосон бол бүгдэд)</span>
-                  <input type="text" placeholder="үнэ, une, хаана, haana" value={config.commentKeywords} onChange={(e) => set("commentKeywords", e.target.value)} />
-                </label>
-                <label className="field">
-                  <span>Чатаар илгээх мессеж</span>
-                  <textarea rows={4} value={config.commentDm} onChange={(e) => set("commentDm", e.target.value)} />
-                </label>
-                <label className="field">
-                  <span>Сэтгэгдлийн доор бичих хариу</span>
-                  <textarea rows={2} value={config.commentReply} onChange={(e) => set("commentReply", e.target.value)} />
-                </label>
-          </Feature>
-
-          <Feature
-            icon="phone"
-            title="Хүнтэй холбогдох товч"
-            summary={config.operatorEnabled ? `«${config.operatorTitle}» дарвал бот ${config.handoffHours} цаг зогсоно` : "Үйлчлүүлэгч тантай шууд ярихыг хүсэх боломж"}
-            on={config.operatorEnabled}
-            onToggle={(v) => toggleFeature("operator", "operatorEnabled", v)}
-            open={open === "operator"}
-            onOpen={() => toggle("operator")}
-          >
-            <p className="muted small">Энэ товчийг дарсны дараа та өөрөө хариулна. Ярьж дуусаад энэ хуудасны дээд талын «Бот зогссон чатууд» хэсгээс ботыг буцааж асаана. Үйлчлүүлэгч цэсний товч дарвал бот өөрөө асна.</p>
-                <div className="cols2">
-                  <label className="field">
-                    <span>Товчны нэр</span>
-                    <input type="text" maxLength={LIMITS.title} value={config.operatorTitle} onChange={(e) => set("operatorTitle", e.target.value)} />
-                  </label>
-                  <label className="field">
-                    <span>Бот зогсох хугацаа (цаг)</span>
-                    <input type="number" min={1} max={72} value={config.handoffHours} onChange={(e) => set("handoffHours", Number(e.target.value))} />
-                  </label>
-                </div>
-                <label className="field">
-                  <span>Хэрэглэгчид илгээх хариу</span>
-                  <textarea rows={2} value={config.operatorReply} onChange={(e) => set("operatorReply", e.target.value)} />
-                </label>
-          </Feature>
-
-          <Activity key={pageId} pageId={pageId} />
-
-          <p className="bot-disconnect">
-            <button type="button" className="link danger-text" onClick={disconnect}>
-              «{page?.name}» хуудсыг салгах
-            </button>
-          </p>
-
-          {dirty && (
-            <section className="card bot-actions">
-              <div className="row">
-                <span className="small">Хадгалаагүй өөрчлөлт байна</span>
-                <div className="spacer" />
-                <button className="primary" onClick={save} disabled={busy !== ""}>
-                  {busy === "save" ? "Хадгалж байна…" : "Хадгалах"}
-                </button>
+            <footer>
+              {chat.state === "waiting" && <p>Бот энэ хүнд хариулахаа түр зогсоосон.</p>}
+              {chat.state === "bot" && chat.unanswered && <p>Сүүлийн мессежид бот хариулаагүй. Messenger дээрээс өөрөө хариулна уу.</p>}
+              {chat.state === "agent" && <p>Та Messenger дээр хариулж байна. Дуусаад ботыг асаагаарай.</p>}
+              <div>
+                {chat.phone && <a className={chat.state === "bot" ? "pill plain" : "pill chat-go"} href={`tel:${chat.phone}`}><Icon name="phone" size={20} /> {chat.phone}</a>}
+                {shown?.url && <a className={chat.state === "bot" || chat.phone ? "pill plain" : "pill chat-go"} href={shown.url} target="_blank" rel="noreferrer">Messenger дээр нээх</a>}
+                {chat.state === "bot"
+                  ? <button type="button" className="pill chat-go" onClick={() => hand(chat, true)} disabled={busy}>Би өөрөө хариулъя</button>
+                  : <button type="button" className="pill plain" onClick={() => hand(chat, false)} disabled={busy}>Ботыг буцааж асаах</button>}
               </div>
-            </section>
-          )}
-        </>
+            </footer>
+          </section>
+        </div>
       )}
     </div>
   );

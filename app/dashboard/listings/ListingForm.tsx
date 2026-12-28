@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Listing } from "@/lib/listings";
 import { buildPostText, DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
 import { useAgent } from "../AgentContext";
+import { autoTitle, DISTRICTS, num, priceInWords } from "./basics";
 import { useSpeech } from "./useSpeech";
 import { LIMITS } from "@/lib/limits";
 import { Icon } from "../Icon";
@@ -15,7 +16,6 @@ import { AnimatePresence, motion } from "motion/react";
 const MAX_IMAGES = 10;
 const DRAFT_KEY = "listing.newDraft";
 
-const DISTRICTS = ["Баянгол", "Баянзүрх", "Сонгинохайрхан", "Сүхбаатар", "Хан-Уул", "Чингэлтэй", "Налайх", "Багануур", "Багахангай"];
 const COMMON_FEATURES = [
   "Тавилгатай", "Шинэ засвартай", "Дулаан гараж", "Зогсоолтой", "Тагттай", "Лифттэй",
   "Хамгаалалттай", "Сургууль ойр", "Цэцэрлэг ойр", "Дэлгүүр ойр", "Нарны гэрэлтэй", "Гэрчилгээтэй",
@@ -43,11 +43,6 @@ type Form = {
 };
 
 const s = (n: number | null) => (n === null ? "" : String(n));
-const num = (v: string) => {
-  const x = Number(v.replace(/[\s,']/g, ""));
-  return v.trim() && Number.isFinite(x) ? x : null;
-};
-
 function toForm(l?: Listing): Form {
   return {
     title: l?.title ?? "",
@@ -69,25 +64,6 @@ function toForm(l?: Listing): Form {
     status: l?.status ?? "draft",
   };
 }
-
-// "450000000" → "450 сая ₮", so a missing or extra zero is easy to spot.
-function priceInWords(v: string, currency: string) {
-  const n = num(v);
-  if (n === null || n === 0) return "";
-  const sign = currency === "USD" ? "$" : "₮";
-  const round = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
-  if (n >= 1e9) return `${round(n / 1e9)} тэрбум ${sign}`;
-  if (n >= 1e6) return `${round(n / 1e6)} сая ${sign}`;
-  if (n >= 1e3) return `${round(n / 1e3)} мянга ${sign}`;
-  return `${n} ${sign}`;
-}
-
-function autoTitle(f: Form) {
-  const rooms = num(f.rooms);
-  const what = f.propertyType === "apartment" && rooms ? `${rooms} өрөө байр` : PROPERTY_LABEL[f.propertyType];
-  return [f.district, what].filter(Boolean).join(", ");
-}
-
 
 export default function ListingForm({ listing }: { listing?: Listing }) {
   const router = useRouter();

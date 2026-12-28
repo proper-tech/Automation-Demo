@@ -2,40 +2,93 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Listing } from "@/lib/listings";
-import { STAGE_LABEL } from "@/lib/crmLabels";
-import { dateTime, dayLabel, moneyShort, timeOf } from "@/lib/format";
-import { STATUS_LABEL, formatPrice } from "@/lib/postText";
-import { ReminderSetting } from "./ShareReminder";
-import { Icon } from "./Icon";
+import type { Chat } from "@/lib/chats";
+import { dayLabel, timeOf } from "@/lib/format";
+import { Robot } from "../components/Robot";
+import { Day, type DayData } from "./Day";
+import { Icon, type IconName } from "./Icon";
 import { Loading } from "./Loading";
+import { Face, Photo, still } from "./ui";
 
 type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; listingImage: string | null; listingPlace: string; clientId: string; clientName: string; clientPhone: string };
 type Overview = {
   agent: { name: string };
-  counts: Record<"draft" | "ready" | "posted" | "sold" | "activeListings" | "openClients" | "newClientsWeek" | "viewingsWeek", number>;
-  money: { commissionMonth: number; commissionMonthUsd: number; commissionYear: number; dealsYear: number; pipelineValue: number };
+  counts: Record<"draft" | "ready" | "posted" | "sold" | "activeListings" | "openClients", number>;
   today: {
     viewings: ViewingRow[];
-    followUps: { id: string; name: string; phone: string; stage: keyof typeof STAGE_LABEL; nextFollowUp: string; overdue: boolean }[];
+    followUps: { id: string; name: string; phone: string; nextFollowUp: string; overdue: boolean }[];
     drafts: { id: string; title: string }[];
   };
   upcoming: ViewingRow[];
-  recentListings: Listing[];
   sharing: { goal: number; doneToday: number; groups: number; next: { id: string; title: string; image: string | null; openGroups: number }[] };
+  day: DayData;
+  waiting: Chat[];
+  botOn: boolean;
+  score: number;
 };
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Өглөөний мэнд" : h < 18 ? "Өдрийн мэнд" : "Оройн мэнд";
+// One thing left to do. `save(true)` marks it done on the server, `save(false)` takes that back.
+type Job = { id: string; mark: React.ReactNode; title: string; note: string; act?: React.ReactNode; save?: (done: boolean) => Promise<Response> };
+const SHOWN = 4;
+
+const send = (url: string, method: string, body: unknown) =>
+  fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const call = (phone: string) => <a className="pill go" href={`tel:${phone}`}><Icon name="phone" size={20} /> {phone}</a>;
+const go = (href: string, text: string) => <Link className="pill go" href={href}>{text}</Link>;
+const badge = (icon: IconName) => <span className="job-icon"><Icon name={icon} size={28} /></span>;
+
+function jobsOf(o: Overview, next: ViewingRow | null): Job[] {
+  const jobs: Job[] = o.waiting.map((c) => ({
+    id: `chat-${c.pageId}-${c.senderId}`,
+    mark: <Face name={c.name} id={c.senderId} size={68} />,
+    title: `${c.name} тантай ярихыг хүссэн`,
+    note: c.last ? `Чатботоор: «${c.last.length > 80 ? `${c.last.slice(0, 79)}…` : c.last}»` : "Чатботоор бичсэн",
+    act: c.phone ? call(c.phone) : go(`/dashboard/bot?chat=${c.pageId}.${c.senderId}`, "Чат үзэх"),
+    save: (done) => send("/api/bot/handoffs", done ? "DELETE" : "POST", { pageId: c.pageId, senderId: c.senderId, asked: true }),
+  }));
+  for (const c of o.today.followUps) jobs.push({
+    id: `call-${c.id}`,
+    mark: <Face name={c.name} id={c.id} size={68} />,
+    title: `${c.name} руу залгах`,
+    note: c.overdue ? `${dayLabel(c.nextFollowUp)} залгах байсан` : `Өнөөдөр ${timeOf(c.nextFollowUp)}`,
+    act: c.phone ? call(c.phone) : go(`/dashboard/clients/${c.id}`, "Нээх"),
+    save: (done) => send(`/api/clients/${c.id}`, "PATCH", { nextFollowUp: done ? null : c.nextFollowUp }),
+  });
+  for (const v of o.today.viewings) if (v !== next) {
+    const past = new Date(v.at).getTime() < Date.now();
+    jobs.push({
+      id: `viewing-${v.id}`,
+      mark: v.listingImage ? <Photo name={v.listingImage} className="job-photo" /> : badge("calendar"),
+      title: past ? `${timeOf(v.at)}-ийн үзлэг болсон уу?` : `Үзлэг, ${timeOf(v.at)}`,
+      note: [v.clientName, v.listingTitle].filter(Boolean).join(", "),
+      act: v.clientPhone ? call(v.clientPhone) : go("/dashboard/viewings", "Нээх"),
+      save: (done) => send(`/api/viewings/${v.id}`, "PATCH", { status: done ? "done" : "scheduled" }),
+    });
+  }
+  const s = o.sharing;
+  const left = s.goal - s.doneToday;
+  if (left > 0 && s.next[0]) jobs.push({
+    id: "share",
+    mark: s.next[0].image ? <Photo name={s.next[0].image} className="job-photo" /> : badge("share"),
+    title: `Зараа ${left} группт тавих`,
+    note: "Facebook үүнийг автоматаар хийлгэдэггүй. Текст, зураг бэлэн.",
+    act: go("/dashboard/share", "Хуваалцах"),
+  });
+  for (const d of o.today.drafts) jobs.push({
+    id: `draft-${d.id}`, mark: badge("edit"), title: d.title, note: "Дутуу зар. Дуусгаад «Нийтлэх» дарна уу.",
+    act: go(`/dashboard/listings/${d.id}`, "Дуусгах"),
+  });
+  return jobs;
 }
 
-export default function OverviewPage() {
+export default function HomePage() {
   const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState("");
+  const [done, setDone] = useState<string[]>([]);
+  const [leaving, setLeaving] = useState("");
+  const [all, setAll] = useState(false);
   // What was just marked done, so a wrong tap can be taken back.
-  const [undo, setUndo] = useState<{ text: string; back: () => void } | null>(null);
-  const [saveErr, setSaveErr] = useState("");
+  const [toast, setToast] = useState<{ text: string; back?: () => void } | null>(null);
 
   useEffect(() => {
     fetch(`/api/overview?tz=${new Date().getTimezoneOffset()}`, { cache: "no-store" })
@@ -44,344 +97,103 @@ export default function OverviewPage() {
         if (!r.ok) throw new Error(d.error);
         setO(d);
       })
-      .catch((e) => setErr((e as Error).message));
+      .catch((e) => setErr(e instanceof TypeError ? "Ачаалж чадсангүй. Интернэтээ шалгаад дахин нээнэ үү." : (e as Error).message));
   }, []);
 
   useEffect(() => {
-    if (!undo) return;
-    const t = setTimeout(() => setUndo(null), 6000);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
-  }, [undo]);
-
-  async function setStatus(v: ViewingRow, status: "done" | "scheduled") {
-    setSaveErr("");
-    const r = await fetch(`/api/viewings/${v.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    }).catch(() => null);
-    if (!r?.ok) return setSaveErr("Хадгалж чадсангүй. Интернэтээ шалгаад дахин дарна уу.");
-    setO((x) => {
-      if (!x) return x;
-      const others = x.today.viewings.filter((o) => o.id !== v.id);
-      const viewings = status === "done" ? others : [...others, v].sort((p, q) => p.at.localeCompare(q.at));
-      return { ...x, today: { ...x.today, viewings } };
-    });
-    setUndo(status === "done" ? { text: "Үзлэг болсон гэж тэмдэглэлээ.", back: () => setStatus(v, "scheduled") } : null);
-  }
+  }, [toast]);
 
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
   if (!o) return <Loading rows={4} />;
 
-  const firstName = o.agent.name.split(/\s+/)[0];
-  const todayCount = o.today.viewings.length + o.today.followUps.length;
+  async function mark(job: Pick<Job, "id" | "save">, finished: boolean) {
+    setToast(null);
+    if (finished) setLeaving(job.id);
+    const r = await job.save!(finished).catch(() => null);
+    if (finished && r?.ok && !still()) await new Promise((ok) => setTimeout(ok, 300));
+    setLeaving("");
+    if (!r?.ok) return setToast({ text: "Хадгалж чадсангүй. Интернэтээ шалгаад дахин дарна уу." });
+    setDone((x) => (finished ? [...x, job.id] : x.filter((y) => y !== job.id)));
+    if (finished) setToast({ text: "Болсон гэж тэмдэглэлээ.", back: () => mark(job, false) });
+  }
+
+  const open = (v: ViewingRow) => !done.includes(`viewing-${v.id}`);
   // The viewing to get ready for: the first one that hasn't been over for an hour, today or later this week.
-  const next = [...o.today.viewings, ...o.upcoming].find((v) => new Date(v.at).getTime() > Date.now() - 3_600_000) ?? null;
-  const nextIsToday = next !== null && o.today.viewings.includes(next);
-  const todayViewings = o.today.viewings.filter((v) => v !== next);
-  const upcoming = o.upcoming.filter((v) => v !== next);
-  const todayRows = todayViewings.length + o.today.followUps.length + o.today.drafts.length;
-  const empty = o.counts.activeListings + o.counts.draft + o.counts.sold === 0 && o.counts.openClients === 0;
+  const next = [...o.today.viewings, ...o.upcoming].find((v) => open(v) && new Date(v.at).getTime() > Date.now() - 3_600_000) ?? null;
+  const jobs = jobsOf(o, next).filter((j) => !done.includes(j.id));
+  const empty = o.counts.activeListings + o.counts.draft + o.counts.sold === 0;
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>
-            {greeting()}, {firstName}
-          </h1>
-          <p className="muted">
-            {todayCount > 0 ? `Өнөөдөр танд ${todayCount} хийх зүйл байна.` : "Өнөөдөр яаралтай хийх зүйл алга."}
-          </p>
-        </div>
-        <div className="head-actions">
-          <Link href="/dashboard/clients?new=1" className="btn ghost">
-            <Icon name="users" /> Үйлчлүүлэгч нэмэх
+    <div className="screen">
+      <Day data={o.day} name={o.agent.name.split(/\s+/)[0]} botOn={o.botOn} />
+      <div className="screen-body home-body">
+        <section>
+          {empty ? (
+            <>
+              <h2 className="h2">Эхний зараа оруулъя</h2>
+              <ol className="first-steps">
+                <li><strong>Зургаа сонгоно</strong>Зураг, дүүрэг, үнэ гурав хангалттай.</li>
+                <li><strong>«Нийтлэх» дарна</strong>Систем Facebook хуудас, Instagram-д өөрөө тавина.</li>
+                <li><strong>Чатботоо асаана</strong>Асуусан хүн бүрд би хариулж, танд дамжуулна.</li>
+              </ol>
+              <div className="first-go">
+                {go("/dashboard/listings/new", "Шинэ зар оруулах")}
+                <Link className="pill soft" href="/dashboard/bot">Чатбот асаах</Link>
+              </div>
+            </>
+          ) : (
+            <h2 className="h2">{jobs.length ? `Танд ${jobs.length} ажил үлдлээ` : done.length ? "Бүгдийг хийчихлээ" : "Өнөөдөр хийх ажил алга"}</h2>
+          )}
+          <ul className="jobs">
+            {(all ? jobs : jobs.slice(0, SHOWN)).map((j) => (
+              <li key={j.id} className={leaving === j.id ? "job leaving" : "job"}>
+                {j.mark}
+                <div className="job-text"><strong>{j.title}</strong><span>{j.note}</span></div>
+                <div className="job-acts">
+                  {j.act}
+                  {j.save && <button type="button" className="pill soft" onClick={() => mark(j, true)} disabled={leaving !== ""}>Болсон</button>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {!all && jobs.length > SHOWN && <button type="button" className="pill soft" onClick={() => setAll(true)}>Бусад {jobs.length - SHOWN} ажлыг харах</button>}
+          {!empty && jobs.length === 0 && (
+            <div className="rest"><Robot size={92} asleep /><p>{o.botOn ? "Шөнө ч би хариулж байя. Та амраарай." : "Чатботоо асаавал шөнө ч би хариулж байя."}</p></div>
+          )}
+        </section>
+        <aside>
+          {next && <NextViewing v={next} onDone={new Date(next.at).getTime() < Date.now() ? () => mark({ id: `viewing-${next.id}`, save: (d) => send(`/api/viewings/${next.id}`, "PATCH", { status: d ? "done" : "scheduled" }) }, true) : undefined} />}
+          <Link href="/dashboard/kpi" className="kpi-peek">
+            <span className="kpi-peek-house" aria-hidden="true">{Array.from({ length: 20 }, (_, i) => <i key={i} className={i < Math.round(o.score / 5) ? "on" : ""} />)}</span>
+            <span>Энэ сарын оноо<strong>{o.score}<small> / 100</small></strong></span>
           </Link>
-        </div>
-      </header>
-
-      {/* New agents see the main job explained first. After that the day's work leads, and "Шинэ зар оруулах"
-          stays in the menu (side menu, or the bottom bar on phones). */}
-      {empty && <section className="card journey">
-        <div className="journey-text">
-          <h2>Зараа Facebook, Instagram-д гаргах</h2>
-          <ol className="journey-steps row">
-            <li><span className="n">1</span><div><strong>Зар оруулах</strong><span>Зураг, үнэ, дүүрэг. 3–4 минут.</span></div></li>
-            <li><span className="n">2</span><div><strong>«Нийтлэх» дарах</strong><span>Сүүлийн алхам дээрх ганц товч.</span></div></li>
-            <li><span className="n">3</span><div><strong>Систем өөрөө нийтэлнэ</strong><span>Facebook хуудас, Instagram-д. Ихэвчлэн 30 минутад.</span></div></li>
-          </ol>
-        </div>
-        <Link href="/dashboard/listings/new" className="btn primary journey-cta">
-          <Icon name="plus" /> Шинэ зар оруулах
-        </Link>
-      </section>}
-
-      {saveErr && <p className="note err-note">{saveErr}</p>}
-      {undo && (
-        <p className="toast" role="status">
-          {undo.text}{" "}
-          <button className="link" onClick={undo.back}>Буцаах</button>
+        </aside>
+      </div>
+      {toast && (
+        <p className="toast say" role="status">
+          <Robot size={40} still /> <span>{toast.text}</span>
+          {toast.back && <button type="button" onClick={toast.back}>Буцаах</button>}
         </p>
       )}
-
-      {next && <NextViewing v={next} onDone={nextIsToday ? () => setStatus(next, "done") : undefined} />}
-
-      <div className="home-cols">
-        <div className="home-main">
-          <section className="card">
-            <div className="card-head">
-              <h2>{nextIsToday ? "Өнөөдрийн бусад ажил" : "Өнөөдөр"}</h2>
-            </div>
-            {todayRows === 0 ? (
-              <p className="empty-line">{nextIsToday ? "Өөр товлосон ажил алга." : "Өнөөдөр товлосон үзлэг, залгах үйлчлүүлэгч алга."}</p>
-            ) : (
-              <ul className="agenda">
-                {todayViewings.map((v) => (
-                  <li key={v.id}>
-                    <span className="agenda-time">{timeOf(v.at)}</span>
-                    <div className="agenda-body">
-                      <strong>Үзлэг: {v.listingTitle}</strong>
-                      {v.clientName && (
-                        <span className="muted">
-                          {v.clientName}
-                          {v.clientPhone && <>, <a href={`tel:${v.clientPhone}`}>{v.clientPhone}</a></>}
-                        </span>
-                      )}
-                    </div>
-                    <button className="btn-sm" onClick={() => setStatus(v, "done")}>
-                      <Icon name="check" size={14} /> Болсон
-                    </button>
-                  </li>
-                ))}
-                {o.today.followUps.map((c) => (
-                  <li key={c.id}>
-                    <span className={c.overdue ? "agenda-time late" : "agenda-time"}>{c.overdue ? "Хоцорсон" : timeOf(c.nextFollowUp)}</span>
-                    <div className="agenda-body">
-                      <strong>
-                        <Link href={`/dashboard/clients/${c.id}`}>{c.name}</Link>-д залгах
-                      </strong>
-                      <span className="muted">{STAGE_LABEL[c.stage]}</span>
-                    </div>
-                    {c.phone && (
-                      <a className="btn-sm" href={`tel:${c.phone}`}>
-                        <Icon name="phone" size={14} /> {c.phone}
-                      </a>
-                    )}
-                  </li>
-                ))}
-                {o.today.drafts.map((d) => (
-                  <li key={d.id}>
-                    <span className="agenda-time word">Ноорог</span>
-                    <div className="agenda-body">
-                      <strong>{d.title}</strong>
-                      <span className="muted">Дуусгаад «Нийтлэх» дарна уу</span>
-                    </div>
-                    <Link className="btn-sm" href={`/dashboard/listings/${d.id}`}>Үргэлжлүүлэх</Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <ShareTask s={o.sharing} />
-
-          {o.recentListings.length > 0 && (
-            <section className="card">
-              <div className="card-head">
-                <h2>Сүүлд шинэчилсэн зарууд</h2>
-                <Link href="/dashboard/listings" className="small">Бүгдийг харах</Link>
-              </div>
-              <ul className="mini-listings">
-                {o.recentListings.map((l) => (
-                  <li key={l.id}>
-                    <Link href={`/dashboard/listings/${l.id}`}>
-                      {l.images[0] ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={`/api/uploads/${l.images[0]}`} alt="" />
-                      ) : (
-                        <span className="noimg-sm"><Icon name="building" /></span>
-                      )}
-                      <div>
-                        <strong>{l.title}</strong>
-                        <span className="muted small">{formatPrice(l.price, l.currency) || "Үнэ тодорхойгүй"}</span>
-                        <span className={`status s-${l.status}`}>{STATUS_LABEL[l.status]}</span>
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
-
-        <div className="home-side">
-          <section className="card later">
-            <div className="card-head">
-              <h2>{next && !nextIsToday ? "Дараагийн өдрүүдэд" : "Ойрын үзлэгүүд"}</h2>
-              <Link href="/dashboard/viewings" className="small">Бүгдийг харах</Link>
-            </div>
-            {upcoming.length === 0 ? (
-              <p className="empty-line">
-                Ирэх 7 хоногт {next && !nextIsToday ? "өөр " : ""}товлосон үзлэг алга. <Link href="/dashboard/viewings?new=1">Үзлэг товлох</Link>
-              </p>
-            ) : (
-              <ul className="agenda stacked">
-                {upcoming.map((v) => (
-                  <li key={v.id}>
-                    <div className="agenda-body">
-                      <span className="agenda-date">{dateTime(v.at)}</span>
-                      <strong>{v.listingTitle}</strong>
-                      {v.clientName && <span className="muted">{v.clientName}</span>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {/* Where each listing is right now, in plain words. Each row opens the matching list. */}
-          {!empty && (
-            <section className="card">
-              <div className="card-head">
-                <h2>Зарууд хаана явна</h2>
-              </div>
-              <ul className="stock">
-                <StockRow status="draft" n={o.counts.draft} label="Ноорог" note={o.counts.draft ? "Дуусгаад «Нийтлэх» дарна уу" : "Дутуу зар алга"} />
-                <StockRow status="ready" n={o.counts.ready} label="Удахгүй нийтлэгдэнэ" note="Систем өөрөө нийтэлнэ" />
-                <StockRow status="posted" n={o.counts.posted} label="Facebook-т гарсан" note="Одоо харагдаж байгаа" />
-                <StockRow status="sold" n={o.counts.sold} label="Зарагдсан" note="Пост нь автоматаар устна" />
-              </ul>
-            </section>
-          )}
-
-          {!empty && (
-            <section className="card earn">
-              <h2>Энэ сарын шимтгэл</h2>
-              <p className="earn-sum">
-                {moneyShort(o.money.commissionMonth)}
-                {o.money.commissionMonthUsd > 0 && <> + {moneyShort(o.money.commissionMonthUsd, "USD")}</>}
-              </p>
-              <dl>
-                <div><dt>Энэ жил, {o.money.dealsYear} гэрээ</dt><dd>{moneyShort(o.money.commissionYear)}</dd></div>
-                <div><dt>Зарж буй байруудын нийт үнэ</dt><dd>{moneyShort(o.money.pipelineValue)}</dd></div>
-                <div><dt><Link href="/dashboard/clients">Идэвхтэй үйлчлүүлэгч</Link></dt><dd>{o.counts.openClients}</dd></div>
-                <div><dt><Link href="/dashboard/viewings">Үзлэг, 7 хоногт</Link></dt><dd>{o.counts.viewingsWeek}</dd></div>
-              </dl>
-            </section>
-          )}
-        </div>
-      </div>
     </div>
   );
 }
 
-// The next place to be: the property's photo, and the time on a yellow plate like a house number.
-// `onDone` is only passed on the day itself; a viewing later in the week can't have happened yet.
+// `onDone` is only passed once the viewing has started: before that it can't have happened yet.
 function NextViewing({ v, onDone }: { v: ViewingRow; onDone?: () => void }) {
   return (
-    <section className={v.listingImage ? "next-up" : "next-up no-photo"} aria-label="Дараагийн үзлэг">
-      {v.listingImage && (
-        <Link href={`/dashboard/listings/${v.listingId}`} className="next-photo" tabIndex={-1} aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/api/uploads/${v.listingImage}`} alt="" />
-        </Link>
-      )}
-      <div className="next-body">
-        <p className="next-when">
-          <time dateTime={v.at} className="plate">{timeOf(v.at)}</time>
-          <span>Дараагийн үзлэг<strong>{dayLabel(v.at)}</strong></span>
-        </p>
-        <h2><Link href={`/dashboard/listings/${v.listingId}`}>{v.listingTitle}</Link></h2>
-        {v.listingPlace && <p className="next-place"><Icon name="map" size={18} /> {v.listingPlace}</p>}
-        {v.clientName && <p className="next-place"><Icon name="users" size={18} /> {v.clientName}</p>}
-        <div className="next-actions">
-          {v.clientPhone && <a className="btn next-call" href={`tel:${v.clientPhone}`}><Icon name="phone" /> {v.clientPhone}</a>}
-          {onDone
-            ? <button className="btn next-quiet" onClick={onDone}><Icon name="check" /> Болсон</button>
-            : <Link className="btn next-quiet" href="/dashboard/viewings">Үзлэгүүдээ харах</Link>}
-        </div>
+    <section className={v.listingImage ? "next-view" : "next-view plain"} aria-label="Дараагийн үзлэг">
+      {v.listingImage && <Link href={`/dashboard/listings/${v.listingId}`} aria-label={v.listingTitle}><Photo name={v.listingImage} /></Link>}
+      <div>
+        <p><strong>{dayLabel(v.at)} {timeOf(v.at)}-д үзлэг</strong>{[v.clientName, v.listingTitle, v.listingPlace].filter(Boolean).slice(0, 2).join(", ")}</p>
+        {onDone && <button type="button" className="round soft" onClick={onDone} aria-label="Үзлэг болсон"><Icon name="check" size={24} /></button>}
+        {v.clientPhone
+          ? <a className="round go" href={`tel:${v.clientPhone}`} aria-label={`${v.clientName} руу залгах`}><Icon name="phone" size={24} /></a>
+          : <Link className="round go" href="/dashboard/viewings" aria-label="Үзлэгүүдээ харах"><Icon name="calendar" size={24} /></Link>}
       </div>
-    </section>
-  );
-}
-
-function StockRow({ status, n, label, note }: { status: Listing["status"]; n: number; label: string; note: string }) {
-  return (
-    <li>
-      <Link href={`/dashboard/listings?status=${status}`}>
-        <span className={`dot s-${status}`} />
-        <span className="stock-text"><strong>{label}</strong><small>{note}</small></span>
-        <span className="stock-n">{n}</span>
-      </Link>
-    </li>
-  );
-}
-
-// Today's sharing: progress towards the daily goal and the listings to share next.
-function ShareTask({ s }: { s: Overview["sharing"] }) {
-  const done = s.doneToday >= s.goal;
-  if (s.groups === 0 && s.next.length === 0 && s.doneToday === 0) {
-    return (
-      <section className="card share-task">
-        <div className="share-task-head">
-          <div>
-            <h2><Icon name="share" /> ФБ Группуудад хуваалцах</h2>
-            <p className="muted">Зар тавьдаг Facebook группуудаа нэмчихвэл өдөр бүр аль зарыг хаана хуваалцахыг энд харуулна.</p>
-          </div>
-          <Link href="/dashboard/groups" className="btn primary"><Icon name="plus" /> Групп нэмэх</Link>
-        </div>
-      </section>
-    );
-  }
-  return (
-    <section className={done ? "card share-task done" : "card share-task"}>
-      <div className="share-task-head">
-        <div>
-          <h2><Icon name="share" /> {done ? "Өнөөдрийн хуваалцах ажил дууслаа" : `Өнөөдөр ${s.goal} группт хуваалцаарай`}</h2>
-          <p className="muted">
-            {s.doneToday} / {s.goal} хийсэн{done && s.next.length > 0 ? ". Илүү хуваалцвал илүү олон хүн харна." : ""}
-          </p>
-        </div>
-        <div className="share-task-side">
-          <div className="share-meter" role="progressbar" aria-valuemin={0} aria-valuemax={s.goal} aria-valuenow={s.doneToday}>
-            {Array.from({ length: s.goal }, (_, i) => <span key={i} className={i < s.doneToday ? "on" : ""} />)}
-          </div>
-          {s.next.length > 0 && (
-            <Link href="/dashboard/share" className="btn primary sm"><Icon name="share" size={14} /> Одоо хуваалцах</Link>
-          )}
-        </div>
-      </div>
-      {s.next.length > 0 ? (
-        <ul className="share-next">
-          {s.next.map((l) => (
-            <li key={l.id}>
-              <Link href={`/dashboard/listings/${l.id}/share`}>
-                {l.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={`/api/uploads/${l.image}`} alt="" />
-                ) : (
-                  <span className="noimg"><Icon name="building" size={18} /></span>
-                )}
-                <span className="t">
-                  <strong>{l.title}</strong>
-                  <small className="muted">{l.openGroups} группт хуваалцаагүй</small>
-                </span>
-                <span className="btn soft sm">Хуваалцах</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted small">
-          {s.groups === 0 ? (
-            <>Хуваалцах групп алга. <Link href="/dashboard/groups">Групп нэмэх</Link></>
-          ) : (
-            "Идэвхтэй бүх зараа сүүлийн 7 хоногт бүх группт хуваалцсан байна."
-          )}
-        </p>
-      )}
-      {s.groups > 0 && <ReminderSetting />}
     </section>
   );
 }

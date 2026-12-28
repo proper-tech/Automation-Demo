@@ -2,54 +2,50 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PublicAgent } from "@/lib/session";
 import { AgentContext } from "./AgentContext";
 import { Icon, type IconName } from "./Icon";
-import { motion, MotionConfig } from "motion/react";
+import { MotionConfig } from "motion/react";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { Loading } from "./Loading";
-import { MenuMorph } from "./motion";
+import { NewListing } from "./NewListing";
 import { ReminderWatcher } from "./ShareReminder";
+import "./dashboard.css";
 
-// Daily work only. Posting is automatic, so the manual poster and the setup pages sit under "Бусад".
-const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
+type Item = { href: string; label: string; icon: IconName; exact?: boolean };
+
+// What the system does for the agent, and how the month is going. Always in view: along the top on a
+// computer, along the bottom on a phone.
+const NAV: Item[] = [
   { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
+  { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
+  { href: "/dashboard/facebook", label: "Facebook", icon: "facebook" },
+  { href: "/dashboard/kpi", label: "KPI", icon: "chart" },
+];
+// Everything else is behind "Бусад".
+const WORK: Item[] = [
   { href: "/dashboard/listings", label: "Миний зарууд", icon: "building" },
-  { href: "/dashboard/groups", label: "ФБ Группууд", icon: "share" },
   { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" },
   { href: "/dashboard/viewings", label: "Үзлэгүүд", icon: "calendar" },
+  { href: "/dashboard/groups", label: "ФБ Группууд", icon: "share" },
 ];
-// How the work is going.
-const NAV_RESULTS: typeof NAV = [
-  { href: "/dashboard/activity", label: "Сүүлийн үйлдлүүд", icon: "clock" },
+const RESULTS: Item[] = [
   { href: "/dashboard/progress", label: "Зарын явц", icon: "pulse" },
-  { href: "/dashboard/stats", label: "Статистик", icon: "chart" },
+  { href: "/dashboard/activity", label: "Сүүлийн үйлдлүүд", icon: "clock" },
+  { href: "/dashboard/stats", label: "Улирлын тайлан", icon: "chart" },
 ];
 // Brokers, and admins who belong to a branch (managedBranch in lib/session.ts).
-const NAV_BRANCH: typeof NAV = [{ href: "/dashboard/branch", label: "Миний салбар", icon: "branch" }];
-// Set up once, opened rarely: folded away so the daily entries fit on a laptop screen.
-const NAV_BOTTOM: typeof NAV = [
-  { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
-  { href: "/dashboard/facebook", label: "Гараар пост", icon: "send" },
-  { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" },
-];
-
-// Phones: the screens used every day, always visible at the bottom. Everything else is behind "Цэс".
-const TABS: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
-  { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
-  { href: "/dashboard/listings", label: "Зарууд", icon: "building" },
-  { href: "/dashboard/listings/new", label: "Шинэ зар", icon: "plus" },
-  { href: "/dashboard/viewings", label: "Үзлэг", icon: "calendar" },
-];
+const BRANCH: Item = { href: "/dashboard/branch", label: "Миний салбар", icon: "branch" };
+const SETTINGS: Item = { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" };
 
 // Admins run the service, so their menu holds only that. "Агентаар ажиллах" switches to the agent's menu
 // for admins who also have their own listings.
-const ADMIN_NAV: typeof NAV = [
+const ADMIN_NAV: Item[] = [
   { href: "/dashboard/agents", label: "Агентууд", icon: "users" },
   { href: "/dashboard/system", label: "Систем", icon: "key" },
-  { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" },
+  SETTINGS,
 ];
 
 export default function AppShell({ agent, asAgent, children }: { agent: PublicAgent; asAgent: boolean; children: React.ReactNode }) {
@@ -70,22 +66,28 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
     router.refresh();
   }
   const [open, setOpen] = useState(false);
-  // null: follow the page (open while one of its pages is on screen). A click decides from then on.
-  const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
+  const [adding, setAdding] = useState(false);
+  const more = useRef<HTMLDivElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setOpen(false), [path]);
 
-  // Escape closes whatever is open on top. Clicking elsewhere closes a listing's "Бусад" menu.
+  // Escape closes whatever is open on top. Clicking elsewhere closes the menu and a listing's "Бусад" menu.
   useEffect(() => {
     const menus = () => document.querySelectorAll<HTMLDetailsElement>("details.more-menu[open]");
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       const dialog = document.querySelector<HTMLElement>(".modal-back");
-      if (dialog) dialog.click(); // every dialog closes when its backdrop is clicked
-      else menus().forEach((m) => { m.open = false; m.querySelector("summary")?.focus(); });
+      if (dialog) return dialog.click(); // every dialog closes when its backdrop is clicked
+      menus().forEach((m) => { m.open = false; m.querySelector("summary")?.focus(); });
+      if (more.current) moreButton.current?.focus();
       setOpen(false);
     };
-    const onClick = (e: MouseEvent) => menus().forEach((m) => { if (!m.contains(e.target as Node)) m.open = false; });
+    const onClick = (e: MouseEvent) => {
+      const at = e.target as Node;
+      menus().forEach((m) => { if (!m.contains(at)) m.open = false; });
+      if (!more.current?.contains(at) && !moreButton.current?.contains(at)) setOpen(false);
+    };
     document.addEventListener("keydown", onKey);
     document.addEventListener("click", onClick);
     return () => {
@@ -100,94 +102,58 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
     router.refresh();
   }
 
-  const active = (n: (typeof NAV)[number]) => (n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
-  const link = (n: (typeof NAV)[number]) => (
-    <Link key={n.href} href={n.href} className={active(n) ? "side-link on" : "side-link"}>
-      {/* One shared indicator that slides to whichever link is active. */}
-      {active(n) && <motion.span layoutId="side-indicator" className="side-indicator" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-      <Icon name={n.icon} />
-      <span>{n.label}</span>
+  const active = (n: Item) => (n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
+  const nav = adminView ? ADMIN_NAV : NAV;
+  const link = (n: Item) => (
+    <Link key={n.href} href={n.href} aria-current={active(n) ? "page" : undefined} onClick={() => setOpen(false)}>
+      <Icon name={n.icon} size={22} />
+      {n.label}
     </Link>
   );
-  const inOthers = NAV_BOTTOM.some(active);
-  const showOthers = moreOpen ?? inOthers;
-  const initials = agent.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
   return (
     <AgentContext.Provider value={agent}>
       {/* "user": motion skips movement for people who turned on Reduce motion in their OS. */}
       <MotionConfig reducedMotion="user">
       <div className="shell">
-        <header className="mobilebar">
-          <span className="brand-sm"><Logo /></span>
-          <ThemeToggle compact />
-        </header>
-        <aside className={open ? "sidebar open" : "sidebar"}>
-          <div className="brand">
-            <Logo sub="Үл хөдлөх хөрөнгө" />
-          </div>
+        <header className="topbar">
+          <Link href="/dashboard" className="top-logo" aria-label="Агент Про, нүүр хуудас"><Logo /></Link>
+          <nav className="top-nav" aria-label="Үндсэн цэс">
+            {nav.map(link)}
+            <button ref={moreButton} type="button" className={open || !nav.some(active) ? "on" : ""} aria-expanded={open} aria-controls="more" onClick={() => setOpen((v) => !v)}>
+              <Icon name="dots" size={22} />
+              Бусад
+            </button>
+          </nav>
           {!adminView && (
-            <Link href="/dashboard/listings/new" className="side-cta">
-              <Icon name="plus" /> Шинэ зар оруулах
-            </Link>
+            <button type="button" className="pill go top-new" onClick={() => setAdding(true)} aria-label="Шинэ зар">
+              <Icon name="plus" size={24} /> <span>Шинэ зар</span>
+            </button>
           )}
-          {/* Centred between the button and the account row. */}
-          <div className="side-mid">
-            {adminView ? (
-              <nav className="side-nav">{ADMIN_NAV.map(link)}</nav>
-            ) : (
-              <>
-                <nav className="side-nav">{NAV.map(link)}</nav>
-                <span className="side-group">Миний үр дүн</span>
-                <nav className="side-nav">{(seesBranch ? [...NAV_BRANCH, ...NAV_RESULTS] : NAV_RESULTS).map(link)}</nav>
-                <button className="side-link side-more" onClick={() => setMoreOpen(!showOthers)} aria-expanded={showOthers}>
-                  <Icon name="chevron" /> <span>Бусад</span>
-                </button>
-                {showOthers && <nav className="side-nav">{NAV_BOTTOM.map(link)}</nav>}
-              </>
-            )}
-            {admin && (
-              <button className="side-switch" onClick={switchView}>
-                {adminView ? "Агентаар ажиллах" : "Админ хэсэг рүү буцах"}
-              </button>
-            )}
-          </div>
-          <div className="side-foot">
-            <div className="me">
-              <span className="avatar-sm">{initials}</span>
-              <div className="me-info">
-                <strong>{agent.name}</strong>
-                {agent.agency && <span style={{ whiteSpace: "normal" }}>Оффис: {agent.agency}</span>}
-                <span>{agent.email}</span>
+          {open && (
+            <div className="more-panel" id="more" ref={more}>
+              {!adminView && (
+                <div className="more-links">
+                  <nav aria-label="Өдөр тутмын ажил">{[...(seesBranch ? [BRANCH] : []), ...WORK].map(link)}</nav>
+                  <nav aria-label="Үр дүн, тохиргоо">{[...RESULTS, SETTINGS].map(link)}</nav>
+                </div>
+              )}
+              <div className="more-me">
+                <p><strong>{agent.name}</strong>{agent.agency && <span>{agent.agency}</span>}<span>{agent.email}</span></p>
+                <div>
+                  {admin && <button type="button" className="theme-toggle" onClick={switchView}>{adminView ? "Агентаар ажиллах" : "Админ хэсэг"}</button>}
+                  <ThemeToggle />
+                  <button type="button" className="theme-toggle" onClick={logout}><Icon name="logout" /> Гарах</button>
+                </div>
               </div>
             </div>
-            <div className="side-buttons">
-              <ThemeToggle />
-              <button className="theme-toggle" onClick={logout}><Icon name="logout" /> Гарах</button>
-            </div>
-          </div>
-        </aside>
-        {open && <div className="scrim" onClick={() => setOpen(false)} />}
+          )}
+        </header>
         <div className="main">
           {!adminView && <ReminderWatcher />}
           {toAdminHome ? <Loading rows={2} narrow /> : children}
         </div>
-        <nav className={adminView ? "tabbar four" : "tabbar"} aria-label="Үндсэн цэс">
-          {(adminView ? ADMIN_NAV : TABS).map((t) => {
-            const isNew = path === "/dashboard/listings/new";
-            const on = !open && (t.href === "/dashboard/listings" && isNew ? false : active(t));
-            return (
-              <Link key={t.href} href={t.href} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => setOpen(false)}>
-                <Icon name={t.icon} size={24} />
-                {t.label}
-              </Link>
-            );
-          })}
-          <button className={open ? "on" : ""} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-            <MenuMorph open={open} />
-            {open ? "Хаах" : "Цэс"}
-          </button>
-        </nav>
+        {adding && <NewListing onClose={() => setAdding(false)} />}
       </div>
       </MotionConfig>
     </AgentContext.Provider>

@@ -1,7 +1,10 @@
+import { answersSince, listChats } from "@/lib/chats";
 import { listClients, listViewings } from "@/lib/crm";
 import { commissionSum, soldListings } from "@/lib/insights";
+import { kpiMonths } from "@/lib/kpi";
+import { listPages } from "@/lib/fbPages";
 import { listListings } from "@/lib/listings";
-import { localDay, tzOf } from "@/lib/period";
+import { dayStartOf, localDay, tzOf } from "@/lib/period";
 import { requireAgent } from "@/lib/session";
 import { dailyTask, listGroups, listShares } from "@/lib/sharing";
 
@@ -13,19 +16,23 @@ export async function GET(req: Request) {
 
   const tz = tzOf(req);
   const localNow = new Date(Date.now() - tz * 60_000);
-  const dayStart = Date.UTC(localNow.getUTCFullYear(), localNow.getUTCMonth(), localNow.getUTCDate()) + tz * 60_000;
+  const dayStart = dayStartOf(tz);
   const dayEnd = dayStart + 86_400_000;
   const weekEnd = dayStart + 7 * 86_400_000;
   const monthKey = localNow.toISOString().slice(0, 7);
   const yearKey = localNow.toISOString().slice(0, 4);
 
-  const [listings, clients, viewings, groups, shares] = await Promise.all([
+  const [listings, clients, viewings, groups, shares, answers, chats, pages] = await Promise.all([
     listListings({ ownerId: agent.id }),
     listClients(agent.id),
     listViewings(agent.id),
     listGroups(agent.id),
     listShares(agent.id),
+    answersSince(agent.id, dayStart),
+    listChats(agent.id),
+    listPages(agent.id),
   ]);
+  const { months } = await kpiMonths(agent.id, { listings, clients, viewings, shares }, tz, 1);
   const byId = Object.fromEntries(listings.map((l) => [l.id, l]));
   const clientById = Object.fromEntries(clients.map((c) => [c.id, c]));
 
@@ -77,6 +84,14 @@ export async function GET(req: Request) {
       .filter((v) => v.status === "scheduled" && t(v.at) >= dayEnd && t(v.at) < weekEnd)
       .map(viewingRow),
     recentListings: listings.slice(0, 4),
+    // What the system did today: the chatbot's answers and the listings that went out on Facebook.
+    day: {
+      answers,
+      posts: listings.filter((l) => l.postedAt && t(l.postedAt) >= dayStart).map((l) => ({ at: l.postedAt!, title: l.title })),
+    },
+    waiting: chats.filter((c) => c.state === "waiting"),
+    botOn: pages.some((p) => p.active),
+    score: months[0].score,
     sharing: dailyTask(listings, groups, shares, dayStart),
   });
 }
