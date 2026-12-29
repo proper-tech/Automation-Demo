@@ -6,7 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Listing } from "@/lib/listings";
 import { buildPostText, DEAL_LABEL, formatPrice, PROPERTY_LABEL, STATUS_LABEL } from "@/lib/postText";
 import { useAgent } from "../AgentContext";
-import { autoTitle, DISTRICTS, num, priceInWords } from "./basics";
+import { autoTitle, DISTRICTS, filledWords, num, priceInWords } from "./basics";
+import type { Filled } from "@/lib/ai";
+import { FillFromWords } from "./FillFromWords";
 import { useSpeech } from "./useSpeech";
 import { LIMITS } from "@/lib/limits";
 import { Icon } from "../Icon";
@@ -83,6 +85,8 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [showMore, setShowMore] = useState(false);
   const [aiCost, setAiCost] = useState<number | null>(null);
+  const [fillCost, setFillCost] = useState<number | null>(null);
+  const [beforeFill, setBeforeFill] = useState<Form | null>(null); // to take the AI's filling back
   const [ownAi, setOwnAi] = useState(""); // the agent's own AI answers: no credits
   const restored = useRef(false);
   const speech = useSpeech((text) => setF((x) => ({ ...x, description: (x.description ? x.description + " " : "") + text })));
@@ -118,6 +122,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
       .then((r) => r.json())
       .then((u) => {
         setAiCost(u.prices?.describe ?? null);
+        setFillCost(u.prices?.fill ?? null);
         setOwnAi(u.ownAi ?? "");
       })
       .catch(() => undefined);
@@ -198,6 +203,24 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
 
   const makeCover = (name: string) => setImages((prev) => [name, ...prev.filter((n) => n !== name)]);
   const removeImage = (name: string) => setImages((prev) => prev.filter((n) => n !== name));
+
+  // Puts what the AI found into the form. Fields it found nothing for keep what the agent wrote.
+  function applyFilled(x: Filled) {
+    setBeforeFill(f);
+    const t = (v: number | undefined) => (v === undefined ? undefined : String(v));
+    const found = {
+      dealType: x.dealType, propertyType: x.propertyType, price: t(x.price), currency: x.currency, district: x.district, address: x.address,
+      areaSqm: t(x.areaSqm), rooms: t(x.rooms), bathrooms: t(x.bathrooms), floor: x.floor, yearBuilt: t(x.yearBuilt),
+    };
+    setF((old) => ({
+      ...old,
+      ...(Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as Partial<Form>),
+      features: Array.from(new Set([...old.features, ...(x.features ?? [])])),
+    }));
+    if (x.address || x.floor || x.yearBuilt || x.bathrooms) setShowMore(true);
+    setMsg({ ok: true, text: `Бөглөлөө: ${filledWords(x)}. Зөв эсэхийг доор шалгаарай.` });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   async function aiWrite() {
     setBusy("ai");
@@ -319,7 +342,14 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
         ))}
       </ol>
 
-      {msg && <p className={msg.ok ? "note ok-note" : "note err-note"}>{msg.text}</p>}
+      {msg && (
+        <p className={msg.ok ? "note ok-note" : "note err-note"} role="status">
+          {msg.text}{" "}
+          {msg.ok && beforeFill && msg.text.startsWith("Бөглөлөө") && (
+            <button className="link" onClick={() => { setF(beforeFill); setBeforeFill(null); setMsg(null); }}>Буцаах</button>
+          )}
+        </p>
+      )}
 
       <div className="step-stage">
       <AnimatePresence mode="wait" initial={false} custom={dir}>
@@ -396,6 +426,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
       {step === 1 && (
         <section className="card">
           <h2>2. Үндсэн мэдээлэл</h2>
+          <FillFromWords cost={fillCost} ownAi={ownAi} disabled={!!busy} onFilled={applyFilled} />
           <p className="hint">Тохирохыг нь дарж сонгоно уу. Мэдэхгүй зүйлээ хоосон орхиж болно.</p>
 
           <div className="q">Юу хийх вэ?</div>

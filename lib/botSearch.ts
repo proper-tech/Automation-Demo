@@ -3,31 +3,15 @@
 // so the bot cannot offer a home that does not exist.
 import { type ChatTurn, generateJson, type AiAccess, type AiReply } from "./botAi";
 import { query, toObject } from "./db";
-import { coveredDistrict } from "./districtPrices";
 import { moneyShort } from "./format";
-import { OUTER, type Point } from "./geo";
+import { compare, DISTRICTS, isVague, type Wish } from "./match";
 import { type Listing, PROPERTY_TYPES, type PropertyType } from "./listings";
 import { PROPERTY_LABEL } from "./postText";
 
 const MAX_RESULTS = 5;
 const MAX_NEAR = 3; // when fewer than five fit, this many of the closest are added
-const DISTRICTS = ["Баянгол", "Баянзүрх", "Сонгинохайрхан", "Сүхбаатар", "Хан-Уул", "Чингэлтэй", "Налайх", "Багануур", "Багахангай"];
 
 // ---- What the person wants -------------------------------------------------------
-
-export type Wish = {
-  dealType: "" | "sale" | "rent";
-  propertyType: "" | PropertyType;
-  minPrice: number; // ₮, 0 = not said; the same for the numbers below
-  maxPrice: number;
-  districts: string[];
-  centre: boolean;
-  place: string; // a smaller place than a district: "Зайсан", "120 мянгат"
-  minRooms: number;
-  maxRooms: number;
-  minArea: number;
-  maxArea: number;
-};
 
 // Only messages with one of these words cost a second AI call.
 const PROPERTY_WORDS =
@@ -103,86 +87,7 @@ export async function readWish(ai: AiAccess, history: ChatTurn[], message: strin
   }
 }
 
-// Too little to choose by: better to ask than to send five random homes.
-export const isVague = (w: Wish) =>
-  !w.minPrice && !w.maxPrice && !w.minRooms && !w.maxRooms && !w.minArea && !w.maxArea && !w.centre && !w.place && !w.districts.length;
-
 // ---- Which listings suit -----------------------------------------------------------
-
-const SQUARE: Point = { lat: 47.9189, lng: 106.9176 }; // Sükhbaatar Square
-const CENTRE_KM = 2.5;
-const CENTRE_DISTRICTS = ["Сүхбаатар", "Чингэлтэй"]; // for listings without a point on the map
-
-function kmFromSquare(p: Point) {
-  const rad = Math.PI / 180;
-  const x = (p.lng - SQUARE.lng) * rad * Math.cos(SQUARE.lat * rad);
-  return Math.hypot(x, (p.lat - SQUARE.lat) * rad) * 6371;
-}
-const districtOf = (l: Listing) =>
-  coveredDistrict(l.district) ?? OUTER.find(([, re]) => re.test(l.district))?.[0] ?? coveredDistrict(l.address);
-
-// How far a listing is from the wish: 0 = everything fits. Null = pointless to offer: no price in tögrög to
-// hold against the budget, or more than twice what the person can pay.
-// "notes" says in words what does not fit, so the customer is never misled.
-function compare(l: Listing, w: Wish): { miss: number; notes: string[] } | null {
-  let miss = 0;
-  const notes: string[] = [];
-
-  if (w.minPrice || w.maxPrice) {
-    // Without a price in tögrög we can't say that it fits the budget.
-    if (l.price === null || l.currency !== "MNT") return null;
-    const over = w.maxPrice ? l.price - w.maxPrice : 0;
-    const under = w.minPrice ? w.minPrice - l.price : 0;
-    if (over > w.maxPrice) return null;
-    if (over > 0) {
-      miss += 0.5 + (over / w.maxPrice) * 2;
-      notes.push(`Төсвөөс ${moneyShort(over)} илүү`);
-    } else if (under > 0) {
-      miss += 0.25 + under / w.minPrice;
-      notes.push(`Төсвөөс ${moneyShort(under)} хямд`);
-    }
-  }
-
-  const rooms = l.rooms;
-  if (w.minRooms || w.maxRooms) {
-    if (rooms === null) {
-      miss += 0.5;
-      notes.push("Өрөөний тоо бичээгүй");
-    } else {
-      const off = w.minRooms && rooms < w.minRooms ? w.minRooms - rooms : w.maxRooms && rooms > w.maxRooms ? rooms - w.maxRooms : 0;
-      if (off) {
-        miss += 0.8 * off;
-        notes.push(`${rooms} өрөө`);
-      }
-    }
-  }
-
-  if (w.minArea || w.maxArea) {
-    const area = l.areaSqm;
-    if (area === null) {
-      miss += 0.5;
-      notes.push("Талбай бичээгүй");
-    } else if ((w.minArea && area < w.minArea) || (w.maxArea && area > w.maxArea)) {
-      miss += 0.4 + (area < w.minArea ? w.minArea / area - 1 : area / w.maxArea - 1);
-      notes.push(`${area} м²`);
-    }
-  }
-
-  if (w.districts.length || w.centre || w.place) {
-    const district = districtOf(l) ?? "";
-    const words = `${l.title} ${l.district} ${l.address}`.toLowerCase();
-    const fits =
-      (w.place && words.includes(w.place.toLowerCase())) ||
-      (!w.place && w.districts.includes(district)) ||
-      (w.centre && (l.location ? kmFromSquare(l.location) <= CENTRE_KM : CENTRE_DISTRICTS.includes(district)));
-    if (!fits) {
-      // The right district but another part of it is closer than another district.
-      miss += w.districts.includes(district) ? 0.7 : 1.5;
-      notes.push("Өөр байршил");
-    }
-  }
-  return { miss, notes };
-}
 
 export type Match = { listing: Listing; exact: boolean; notes: string[] };
 

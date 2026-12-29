@@ -305,6 +305,8 @@ CREATE TABLE IF NOT EXISTS bot_clients (
   last_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (page_id, sender_id, owner_id)
 );
+-- What the chatbot itself wrote in the client's "looking for" fields. A field the agent changed no longer matches it.
+ALTER TABLE bot_clients ADD COLUMN IF NOT EXISTS filled jsonb NOT NULL DEFAULT '{}'::jsonb;
 CREATE TABLE IF NOT EXISTS bot_handoffs (
   page_id text NOT NULL,
   sender_id text NOT NULL,

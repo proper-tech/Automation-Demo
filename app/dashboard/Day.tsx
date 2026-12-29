@@ -30,12 +30,13 @@ function toEvents(d: DayData): Event[] {
   return [...chats, ...posts].sort((a, b) => a.hour - b.hour);
 }
 
-function hello(h: number) {
+export function hello() {
+  const h = new Date().getHours();
   return h < 12 ? "Өглөөний мэнд" : h < 18 ? "Өдрийн мэнд" : "Оройн мэнд";
 }
 
 // The day so far as a picture: it plays once from midnight to now, and each answer or post appears at its hour.
-export function Day({ data, name, botOn }: { data: DayData; name: string; botOn: boolean }) {
+export function Day({ data, botOn }: { data: DayData; botOn: boolean }) {
   const events = useMemo(() => toEvents(data), [data]);
   const total = data.answers.length + data.posts.length;
   const [now] = useState(() => hourOf(new Date().toISOString()));
@@ -73,15 +74,15 @@ export function Day({ data, name, botOn }: { data: DayData; name: string; botOn:
   return (
     <section className="band home">
       <div className="band-row">
-        <h1>{total > 0 ? `Систем өнөөдөр таны оронд ${total} ажил хийлээ` : `${hello(now)}, ${name}`}</h1>
+        <h2>{total > 0 ? `Систем өнөөдөр таны оронд ${total} ажил хийлээ` : "Систем өнөөдөр юу хийсэн бэ"}</h2>
         <div className="speaks">
-          <Robot size={104} />
-          <p className="bubble-say">
+          <Robot size={76} />
+          <p className="bubble-say"><span>
             {current ? <><strong>{timeOf(current.at)}</strong>{current.text}</>
               : total > 0 ? "Өнөөдөр юу хийснээ үзүүлье."
               : botOn ? "Өнөөдөр хараахан хүн бичээгүй байна. Бичмэгц нь би хариулна."
               : <>Чатботоо асаавал би таны оронд өдөр шөнөгүй хариулна. <Link href="/dashboard/bot">Чатбот руу очих</Link></>}
-          </p>
+          </span></p>
         </div>
       </div>
       <div className="day-scroll" ref={scene}>
@@ -92,7 +93,7 @@ export function Day({ data, name, botOn }: { data: DayData; name: string; botOn:
           {events.map((e, i) => e.hour <= t && (
             <button
               key={`${e.kind}${e.at}${i}`} type="button" className={`day-mark ${e.kind}`} aria-label={`${timeOf(e.at)} ${e.text}`}
-              aria-pressed={e === current} style={{ left: `${(e.hour / 24) * 100}%`, top: [14, 62, 108][i % 3] }} onClick={() => setPicked(i)}
+              aria-pressed={e === current} style={{ left: `${(e.hour / 24) * 100}%`, top: [8, 38, 68][i % 3] }} onClick={() => setPicked(i)}
             >
               <Icon name={e.kind === "chat" ? "chat" : "send"} size={20} />
             </button>

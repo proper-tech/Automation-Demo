@@ -90,3 +90,15 @@ export async function answersSince(agentId: string, since: number): Promise<BotA
   );
   return rows.map((r) => ({ at: iso(r.created_at), name: r.name ?? NO_NAME, asked: r.asked ?? "" }));
 }
+
+// ---- One client's page ---------------------
+
+export type ClientChat = { key: string; messages: ChatMessage[] }; // key: pageId.senderId, as in /dashboard/bot?chat=
+
+// What this client and the bot wrote to each other. Only through Pages the agent still has.
+export async function clientChats(agentId: string, clientId: string, listings: Listing[]): Promise<ClientChat[]> {
+  const rows = await query(
+    `SELECT b.page_id, b.sender_id FROM bot_clients b JOIN fb_pages p ON p.id = b.page_id AND p.agent_ids @> $1::text::jsonb
+     WHERE b.owner_id = $2 AND b.client_id = $3`, [mine(agentId), agentId, clientId]);
+  return Promise.all(rows.map(async (r) => ({ key: `${r.page_id}.${r.sender_id}`, messages: await chatMessages(r.page_id, r.sender_id, listings) })));
+}

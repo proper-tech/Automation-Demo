@@ -1,6 +1,7 @@
 // Shared by the full listing form and the short "Шинэ зар" window.
+import type { Filled } from "@/lib/ai";
 import type { Listing } from "@/lib/listings";
-import { PROPERTY_LABEL } from "@/lib/postText";
+import { DEAL_LABEL, PROPERTY_LABEL } from "@/lib/postText";
 
 export const DISTRICTS = ["Баянгол", "Баянзүрх", "Сонгинохайрхан", "Сүхбаатар", "Хан-Уул", "Чингэлтэй", "Налайх", "Багануур", "Багахангай"];
 
@@ -25,4 +26,13 @@ export function autoTitle(f: { rooms: string; propertyType: Listing["propertyTyp
   const rooms = num(f.rooms);
   const what = f.propertyType === "apartment" && rooms ? `${rooms} өрөө байр` : PROPERTY_LABEL[f.propertyType];
   return [f.district, what].filter(Boolean).join(", ");
+}
+
+// What the AI understood, in words, so the agent can check it at a glance.
+export function filledWords(x: Filled) {
+  return [
+    x.dealType && DEAL_LABEL[x.dealType], x.propertyType && PROPERTY_LABEL[x.propertyType],
+    x.price && priceInWords(String(x.price), x.currency ?? "MNT"), x.district, x.address, x.areaSqm && `${x.areaSqm} м²`, x.rooms && `${x.rooms} өрөө`,
+    x.bathrooms && `${x.bathrooms} угаалгын өрөө`, x.floor && `${x.floor} давхар`, x.yearBuilt && `${x.yearBuilt} он`, ...(x.features ?? []),
+  ].filter(Boolean).join(", ");
 }

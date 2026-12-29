@@ -1,11 +1,13 @@
-import { deleteClient, getClient, listViewings, matchListings, updateClient } from "@/lib/crm";
+import { clientChats } from "@/lib/chats";
+import { deleteClient, getClient, listViewings, updateClient } from "@/lib/crm";
 import { listListings } from "@/lib/listings";
+import { matchListings } from "@/lib/match";
 import { requireAgent } from "@/lib/session";
 
 type Ctx = { params: Promise<{ id: string }> };
 const notFound = () => Response.json({ error: "Үйлчлүүлэгч олдсонгүй" }, { status: 404 });
 
-// GET → { client, matches: listings that fit, viewings }
+// GET → { client, matches: listings that fit, viewings, chats: what they and the bot wrote }
 export async function GET(_req: Request, { params }: Ctx) {
   const agent = await requireAgent();
   if (agent instanceof Response) return agent;
@@ -14,7 +16,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   const listings = await listListings({ ownerId: agent.id });
   const viewings = (await listViewings(agent.id)).filter((v) => v.clientId === client.id);
   const titles = Object.fromEntries(listings.map((l) => [l.id, l.title]));
-  return Response.json({ client, matches: matchListings(client, listings), viewings, titles });
+  return Response.json({ client, matches: matchListings(client, listings), viewings, titles, chats: await clientChats(agent.id, client.id, listings) });
 }
 
 // PATCH any client fields; { note: "..." } appends to the notes timeline.

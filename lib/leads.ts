@@ -7,6 +7,7 @@ import type { PageWithToken } from "./fbPages";
 import { graphGet } from "./graph";
 import { str } from "./input";
 import { LIMITS } from "./limits";
+import { areaText, type Wish } from "./match";
 
 const NEW_CHAT_AFTER_MS = 60 * 60_000; // a longer silence starts a new note
 const NOTE_TITLE = "Чатботоор бичсэн:";
@@ -78,5 +79,39 @@ export async function saveLead(page: PageWithToken, senderId: string, said: stri
     await patch(q, "bot_clients", { pageId: page.id, senderId, ownerId }, { clientId, noteId, lastAt: now });
     // A phone number the agent already has is never replaced.
     await q(`UPDATE clients SET updated_at = $2, phone = CASE WHEN phone = '' THEN $3::text ELSE phone END WHERE id = $1`, [clientId, now, phone]);
+  });
+}
+
+// What the person told the chatbot they are looking for goes into the client's own fields, so the agent doesn't
+// type it again. Later messages update it, but never something the agent wrote.
+export async function saveWish(page: PageWithToken, senderId: string, w: Wish) {
+  const ownerId = page.agentIds[0];
+  if (!ownerId) return;
+  const said: Record<string, string | number | false> = {
+    need: w.dealType === "rent" ? "rent" : w.dealType === "sale" && "buy",
+    property_type: w.propertyType,
+    budget: w.maxPrice || w.minPrice,
+    district: str(areaText(w), LIMITS.district),
+    rooms: w.minRooms || w.maxRooms,
+  };
+  await tx(async (q) => {
+    const [c] = await q(
+      `SELECT c.id, c.need, c.property_type, c.budget, c.district, c.rooms, b.filled FROM bot_clients b JOIN clients c ON c.id = b.client_id
+       WHERE b.page_id = $1 AND b.sender_id = $2 AND b.owner_id = $3 FOR UPDATE`, [page.id, senderId, ownerId]);
+    if (!c) return; // the agent deleted this client
+    const filled: Record<string, string | number> = { ...(typeof c.filled === "string" ? JSON.parse(c.filled) : c.filled) };
+    const changes: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(said)) {
+      if (!value) continue;
+      const now = c[key] === null ? "" : String(c[key]);
+      const mine = key in filled && (typeof filled[key] === "number" ? Number(now) === filled[key] : now === filled[key]);
+      // "buy" is what every new client starts with, not something the agent chose.
+      if (now === "" || mine || (key === "need" && now === "buy" && !(key in filled))) changes[key] = filled[key] = value;
+    }
+    if (!Object.keys(changes).length) return;
+    const keys = Object.keys(changes); // only the fixed names above
+    await q(`UPDATE clients SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")}, updated_at = now() WHERE id = $1`, [c.id, ...keys.map((k) => changes[k])]);
+    await q(`UPDATE bot_clients SET filled = $4::text::jsonb WHERE page_id = $1 AND sender_id = $2 AND owner_id = $3`,
+      [page.id, senderId, ownerId, JSON.stringify(filled)]);
   });
 }

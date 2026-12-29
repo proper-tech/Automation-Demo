@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Chat } from "@/lib/chats";
 import { dayLabel, timeOf } from "@/lib/format";
 import { Robot } from "../components/Robot";
-import { Day, type DayData } from "./Day";
+import { Day, hello, type DayData } from "./Day";
 import { Icon, type IconName } from "./Icon";
 import { Loading } from "./Loading";
 import { Face, Photo, still } from "./ui";
@@ -40,7 +40,7 @@ const badge = (icon: IconName) => <span className="job-icon"><Icon name={icon} s
 function jobsOf(o: Overview, next: ViewingRow | null): Job[] {
   const jobs: Job[] = o.waiting.map((c) => ({
     id: `chat-${c.pageId}-${c.senderId}`,
-    mark: <Face name={c.name} id={c.senderId} size={68} />,
+    mark: <Face name={c.name} id={c.senderId} size={56} />,
     title: `${c.name} тантай ярихыг хүссэн`,
     note: c.last ? `Чатботоор: «${c.last.length > 80 ? `${c.last.slice(0, 79)}…` : c.last}»` : "Чатботоор бичсэн",
     act: c.phone ? call(c.phone) : go(`/dashboard/bot?chat=${c.pageId}.${c.senderId}`, "Чат үзэх"),
@@ -48,7 +48,7 @@ function jobsOf(o: Overview, next: ViewingRow | null): Job[] {
   }));
   for (const c of o.today.followUps) jobs.push({
     id: `call-${c.id}`,
-    mark: <Face name={c.name} id={c.id} size={68} />,
+    mark: <Face name={c.name} id={c.id} size={56} />,
     title: `${c.name} руу залгах`,
     note: c.overdue ? `${dayLabel(c.nextFollowUp)} залгах байсан` : `Өнөөдөр ${timeOf(c.nextFollowUp)}`,
     act: c.phone ? call(c.phone) : go(`/dashboard/clients/${c.id}`, "Нээх"),
@@ -72,7 +72,7 @@ function jobsOf(o: Overview, next: ViewingRow | null): Job[] {
     mark: s.next[0].image ? <Photo name={s.next[0].image} className="job-photo" /> : badge("share"),
     title: `Зараа ${left} группт тавих`,
     note: "Facebook үүнийг автоматаар хийлгэдэггүй. Текст, зураг бэлэн.",
-    act: go("/dashboard/share", "Хуваалцах"),
+    act: go("/dashboard/share", "Группт тавих"),
   });
   for (const d of o.today.drafts) jobs.push({
     id: `draft-${d.id}`, mark: badge("edit"), title: d.title, note: "Дутуу зар. Дуусгаад «Нийтлэх» дарна уу.",
@@ -128,12 +128,12 @@ export default function HomePage() {
 
   return (
     <div className="screen">
-      <Day data={o.day} name={o.agent.name.split(/\s+/)[0]} botOn={o.botOn} />
       <div className="screen-body home-body">
         <section>
+          <p className="hello">{hello()}, {o.agent.name.split(/\s+/)[0]}</p>
           {empty ? (
             <>
-              <h2 className="h2">Эхний зараа оруулъя</h2>
+              <h1 className="h1">Эхний зараа оруулъя</h1>
               <ol className="first-steps">
                 <li><strong>Зургаа сонгоно</strong>Зураг, дүүрэг, үнэ гурав хангалттай.</li>
                 <li><strong>«Нийтлэх» дарна</strong>Систем Facebook хуудас, Instagram-д өөрөө тавина.</li>
@@ -145,7 +145,7 @@ export default function HomePage() {
               </div>
             </>
           ) : (
-            <h2 className="h2">{jobs.length ? `Танд ${jobs.length} ажил үлдлээ` : done.length ? "Бүгдийг хийчихлээ" : "Өнөөдөр хийх ажил алга"}</h2>
+            <h1 className="h1">{jobs.length ? `Танд ${jobs.length} ажил үлдлээ` : done.length ? "Бүгдийг хийчихлээ" : "Өнөөдөр хийх ажил алга"}</h1>
           )}
           <ul className="jobs">
             {(all ? jobs : jobs.slice(0, SHOWN)).map((j) => (
@@ -172,6 +172,7 @@ export default function HomePage() {
           </Link>
         </aside>
       </div>
+      <Day data={o.day} botOn={o.botOn} />
       {toast && (
         <p className="toast say" role="status">
           <Robot size={40} still /> <span>{toast.text}</span>

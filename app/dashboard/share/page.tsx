@@ -13,11 +13,11 @@ export default async function ShareNext() {
   if (next) redirect(`/dashboard/listings/${next.id}/share`);
   return (
     <div className="page simple">
-      <h1>Хуваалцах зар алга</h1>
+      <h1>Группт тавих зар алга</h1>
       <p className="muted">
         {groups.length === 0
           ? "Эхлээд зар тавьдаг Facebook группуудаа нэмнэ үү."
-          : "Идэвхтэй бүх зараа сүүлийн 7 хоногт бүх группт хуваалцсан байна."}
+          : "Идэвхтэй бүх зараа сүүлийн 7 хоногт бүх группт тавьсан байна."}
       </p>
       <Link href={groups.length === 0 ? "/dashboard/groups" : "/dashboard"} className="btn primary">
         {groups.length === 0 ? "Групп нэмэх" : "Нүүр хуудас"}

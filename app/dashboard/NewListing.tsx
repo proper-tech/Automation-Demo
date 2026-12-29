@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { Filled } from "@/lib/ai";
 import type { Listing } from "@/lib/listings";
 import { LIMITS } from "@/lib/limits";
 import { PROPERTY_LABEL } from "@/lib/postText";
 import { Icon } from "./Icon";
-import { autoTitle, DISTRICTS, num, priceInWords } from "./listings/basics";
+import { autoTitle, DISTRICTS, filledWords, num, priceInWords } from "./listings/basics";
+import { FillFromWords } from "./listings/FillFromWords";
 import { Photo } from "./ui";
 
 const MAX_IMAGES = 10; // same as the server (lib/uploads.ts)
@@ -17,6 +19,11 @@ export function NewListing({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [f, setF] = useState({ dealType: "sale" as Listing["dealType"], propertyType: "apartment" as Listing["propertyType"], rooms: "2", district: "", price: "" });
   const [images, setImages] = useState<string[]>([]);
+  // Said or pasted, but without a field in this window: area, address, floor… Saved with the listing.
+  const [extra, setExtra] = useState<Filled>({});
+  const [filling, setFilling] = useState(false);
+  const [filled, setFilled] = useState<{ words: string; f: typeof f; extra: Filled } | null>(null); // what was there before, to take it back
+  const [ai, setAi] = useState<{ cost: number | null; own: string }>({ cost: null, own: "" });
   const [busy, setBusy] = useState<"" | "upload" | "save">("");
   const [err, setErr] = useState("");
   const box = useRef<HTMLElement>(null);
@@ -38,6 +45,24 @@ export function NewListing({ onClose }: { onClose: () => void }) {
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); before?.focus(); };
   }, []);
+
+  function openFill() {
+    setFilling(true);
+    fetch("/api/usage").then((r) => r.json()).then((u) => setAi({ cost: u.prices?.fill ?? null, own: u.ownAi ?? "" })).catch(() => undefined);
+  }
+
+  // Fields the AI found nothing for keep what the agent chose.
+  function applyFilled(x: Filled) {
+    const { dealType, propertyType, rooms, district, price, ...more } = x;
+    setErr("");
+    setFilled({ words: filledWords(x), f, extra });
+    setF((old) => ({
+      dealType: dealType ?? old.dealType, propertyType: propertyType ?? old.propertyType, rooms: rooms ? String(rooms) : old.rooms,
+      district: district ?? old.district, price: price ? String(price) : old.price,
+    }));
+    setExtra((old) => ({ ...old, ...more }));
+    setFilling(false);
+  }
 
   async function send(url: string, init: RequestInit) {
     const r = await fetch(url, { method: "POST", ...init }).catch(() => null);
@@ -71,7 +96,7 @@ export function NewListing({ onClose }: { onClose: () => void }) {
       const rooms = f.propertyType === "land" ? "" : f.rooms;
       const { listing } = await send("/api/listings", {
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...f, rooms, currency: "MNT", title: autoTitle({ ...f, rooms }), status: "ready", images }),
+        body: JSON.stringify({ ...extra, ...f, rooms, currency, title: autoTitle({ ...f, rooms }), status: "ready", images }),
       });
       onClose();
       router.push(`/dashboard/facebook?new=${listing.id}`);
@@ -81,6 +106,8 @@ export function NewListing({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const currency = extra.currency ?? "MNT";
+  const roomChoices = [...new Set(["1", "2", "3", "4", "5", f.rooms])];
   const chips = <T extends string>(label: string, options: readonly (readonly [T, string])[], value: T, pick: (v: T) => void) => (
     <fieldset className="nl-field">
       <legend>{label}</legend>
@@ -97,6 +124,15 @@ export function NewListing({ onClose }: { onClose: () => void }) {
           <h2>Шинэ зар</h2>
           <button type="button" className="round" onClick={onClose} aria-label="Хаах" disabled={busy !== ""}><Icon name="close" size={24} /></button>
         </header>
+        {filling ? <FillFromWords cost={ai.cost} ownAi={ai.own} disabled={busy !== ""} onFilled={applyFilled} /> : (
+          <button type="button" className="pill soft nl-say" onClick={openFill} disabled={busy !== ""}><Icon name="mic" size={22} /> Ярьж эсвэл хуулж бөглөх</button>
+        )}
+        {filled && (
+          <p className="nl-filled" role="status">
+            Бөглөлөө: {filled.words}. Зөв эсэхийг доор шалгаарай.{" "}
+            <button type="button" className="link" onClick={() => { setF(filled.f); setExtra(filled.extra); setFilled(null); }}>Буцаах</button>
+          </p>
+        )}
         <div className="nl-cols">
           <div className="nl-photos">
             {images.length > 0 && (
@@ -121,20 +157,22 @@ export function NewListing({ onClose }: { onClose: () => void }) {
           <div className="nl-form">
             {chips("Юу хийх вэ?", [["sale", "Зарах"], ["rent", "Түрээслүүлэх"]] as const, f.dealType, (dealType) => set({ dealType }))}
             {chips("Төрөл", Object.entries(PROPERTY_LABEL) as [Listing["propertyType"], string][], f.propertyType, (propertyType) => set({ propertyType }))}
-            {f.propertyType !== "land" && chips("Хэдэн өрөө", ["1", "2", "3", "4", "5"].map((n) => [n, n] as const), f.rooms, (rooms) => set({ rooms }))}
+            {f.propertyType !== "land" && chips("Хэдэн өрөө", roomChoices.map((n) => [n, n] as const), f.rooms, (rooms) => set({ rooms }))}
             {chips("Дүүрэг", DISTRICTS.map((d) => [d, d] as const), f.district, (district) => set({ district }))}
             <label className="nl-field">
-              <span>Үнэ, төгрөгөөр{f.dealType === "rent" ? ", сард" : ""}</span>
+              <span>Үнэ, {currency === "USD" ? "доллароор" : "төгрөгөөр"}{f.dealType === "rent" ? ", сард" : ""}</span>
               <input type="text" inputMode="numeric" value={f.price} onChange={(e) => set({ price: e.target.value })} maxLength={LIMITS.price} placeholder={f.dealType === "rent" ? "Жишээ: 1500000" : "Жишээ: 350000000"} />
-              {priceInWords(f.price, "MNT") && <strong className="nl-words">{priceInWords(f.price, "MNT")}</strong>}
+              {priceInWords(f.price, currency) && <strong className="nl-words">{priceInWords(f.price, currency)}</strong>}
             </label>
           </div>
         </div>
+        <div className="nl-foot">
         {err && <p className="nl-err" role="alert">{err}</p>}
         <button type="button" className="pill go wide" onClick={publish} disabled={busy !== ""}>{busy === "save" ? "Нийтэлж байна…" : "Нийтлэх"}</button>
         <p className="nl-more">
           <Link href="/dashboard/listings/new" onClick={onClose}>Тайлбар, талбай, хаягтай дэлгэрэнгүй оруулах</Link>
         </p>
+        </div>
       </section>
     </div>
   );

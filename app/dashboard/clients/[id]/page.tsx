@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import type { ClientChat } from "@/lib/chats";
 import type { Client, Viewing } from "@/lib/crm";
 import type { Listing } from "@/lib/listings";
 import { NEED_LABEL, shownStage, STAGE_LABEL, STAGES, VIEWING_LABEL } from "@/lib/crmLabels";
@@ -11,9 +12,10 @@ import { formatPrice, PROPERTY_LABEL } from "@/lib/postText";
 import { Icon } from "../../Icon";
 import { Loading } from "../../Loading";
 import ClientForm from "../ClientForm";
+import { History } from "./History";
 import { LIMITS } from "@/lib/limits";
 
-type Data = { client: Client; matches: Listing[]; viewings: Viewing[]; titles: Record<string, string> };
+type Data = { client: Client; matches: Listing[]; viewings: Viewing[]; titles: Record<string, string>; chats: ClientChat[] };
 
 export default function ClientPage() {
   const { id } = useParams<{ id: string }>();
@@ -83,11 +85,11 @@ export default function ClientPage() {
           <h1>{c.name}</h1>
           <p className="muted">
             {NEED_LABEL[c.need]}
-            {c.propertyType && ` · ${PROPERTY_LABEL[c.propertyType]}`}
-            {c.district && ` · ${c.district}`}
-            {c.rooms != null && ` · ${c.rooms} өрөө`}
-            {c.budget != null && ` · ${moneyShort(c.budget)}`}
-            {c.source && ` · ${c.source}`}
+            {c.propertyType && `, ${PROPERTY_LABEL[c.propertyType]}`}
+            {c.district && `, ${c.district}`}
+            {c.rooms != null && `, ${c.rooms} өрөө`}
+            {c.budget != null && `, ${moneyShort(c.budget)}`}
+            {c.source && `, ${c.source}`}
           </p>
         </div>
         <div className="head-actions">
@@ -194,27 +196,16 @@ export default function ClientPage() {
 
         <section className="card">
           <div className="card-head">
-            <h2>Тэмдэглэл</h2>
+            <h2>Тэмдэглэл ба чат</h2>
           </div>
           <form onSubmit={addNote} className="note-form">
             <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={LIMITS.clientNote} placeholder="Ярьсан зүйлээ тэмдэглэх: юу хэлсэн, юуг сонирхсон…" />
-            <button className="btn primary" disabled={!note.trim()}>Нэмэх</button>
+            <button className="btn primary" disabled={!note.trim()}>Тэмдэглэл нэмэх</button>
           </form>
-          {c.notes.length === 0 ? (
-            <p className="empty-line">Тэмдэглэл алга.</p>
-          ) : (
-            <ul className="timeline">
-              {[...c.notes].reverse().map((n, i) => (
-                <li key={i}>
-                  <span className="muted small">{dateTime(n.at)}</span>
-                  <p>{n.text}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button className="link danger-text small" onClick={remove}>Үйлчлүүлэгчийг устгах</button>
+          <History client={c} chats={d.chats} />
         </section>
       </div>
+      <button className="link danger-text client-remove" onClick={remove}>Үйлчлүүлэгчийг устгах</button>
 
       {editing && (
         <div className="modal-back" onClick={() => setEditing(false)}>

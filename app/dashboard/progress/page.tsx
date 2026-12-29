@@ -3,8 +3,7 @@
 import Link from "next/link";
 import type { Comparison } from "@/lib/comparison";
 import type { ListingHealth } from "@/lib/insights";
-import { formatPrice, STATUS_LABEL } from "@/lib/postText";
-import { toLocalInput } from "@/lib/format";
+import { moneyShort, toLocalInput } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { useLoad } from "../useLoad";
@@ -26,7 +25,7 @@ export default function ProgressPage() {
           <p className="muted">
             {data.rows.length === 0 ? "Зарж байгаа зар бүр хэр явж байгааг энд харуулна."
               : attention === 0 ? "Бүх зар тань сайн байна."
-              : `${data.rows.length} зараас ${attention}-д нь зөвлөгөө байна.`}
+              : `${data.rows.length} зараас ${attention}-д нь зөвлөгөө байна. Дарж дэлгэрэнгүйг харна.`}
           </p>
         </div>
       </header>
@@ -41,20 +40,21 @@ export default function ProgressPage() {
       )}
 
       {data.rows.map((r) => (
-        <section key={r.id} className="card health">
-          <Link href={`/dashboard/listings/${r.id}`} className="health-head">
+        <details key={r.id} className="card health" open={data.rows.length === 1}>
+          <summary className="health-head">
             {r.image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={`/api/uploads/${r.image}`} alt="" />
             ) : (
               <span className="noimg-sm"><Icon name="building" /></span>
             )}
-            <span>
+            <span className="health-name">
               <strong>{r.title}</strong>
-              <span className="muted">{formatPrice(r.price, r.currency) || "Үнэ тодорхойгүй"}</span>
-              <span className={`status s-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+              <span className="muted">{r.price === null ? "Үнэ тодорхойгүй" : moneyShort(r.price, r.currency)}, {r.days} хоног</span>
             </span>
-          </Link>
+            {r.tips.length ? <span className="health-mark tips">{r.tips.length} зөвлөгөө</span> : <span className="health-mark good"><Icon name="check" size={18} /> Сайн</span>}
+            <Icon name="chevron" size={22} />
+          </summary>
           <dl className="health-nums">
             <div>
               <dt>Зарласан</dt>
@@ -84,7 +84,8 @@ export default function ProgressPage() {
             </ul>
           )}
           <Prices id={r.id} rows={prices.data?.rows} failed={Boolean(prices.err)} />
-        </section>
+          <Link href={`/dashboard/listings/${r.id}`} className="btn ghost health-edit"><Icon name="edit" /> Зараа нээх</Link>
+        </details>
       ))}
 
       {data.rows.length > 0 && data.countingSince && (

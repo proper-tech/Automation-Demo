@@ -48,8 +48,8 @@ export function ReminderWatcher() {
         if (left <= 0 || t.next.length === 0) return;
         setBanner({ left });
         if ("Notification" in window && Notification.permission === "granted") {
-          const n = new Notification("Зараа группуудад хуваалцах цаг боллоо", {
-            body: `Өнөөдөр дахиад ${left} группт хуваалцаарай. Энд дарж эхэлнэ.`,
+          const n = new Notification("Зараа группт тавих цаг боллоо", {
+            body: `Өнөөдөр дахиад ${left} группт тавиарай. Энд дарж эхэлнэ.`,
             tag: KEY,
           });
           n.onclick = () => {
@@ -76,7 +76,7 @@ export function ReminderWatcher() {
   return (
     <div className="reminder-bar" role="status">
       <Icon name="clock" size={16} />
-      <span>Хуваалцах цаг боллоо. Өнөөдөр дахиад {banner.left} группт хуваалцаарай.</span>
+      <span>Группт тавих цаг боллоо. Өнөөдөр дахиад {banner.left} группт тавиарай.</span>
       <Link href="/dashboard/share" className="btn primary sm" onClick={() => setBanner(null)}>Эхлэх</Link>
       <button className="link small" onClick={() => setBanner(null)} aria-label="Хаах">Дараа</button>
     </div>

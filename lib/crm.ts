@@ -111,27 +111,6 @@ export async function deleteClient(ownerId: string, id: string) {
   return (await query(`DELETE FROM clients WHERE id = $1 AND owner_id = $2 RETURNING id`, [id, ownerId])).length > 0;
 }
 
-// Listings of this agent that fit what the client is looking for, best first.
-export function matchListings(c: Client, listings: Listing[]) {
-  const deal = c.need === "rent" ? "rent" : c.need === "buy" ? "sale" : null;
-  if (!deal) return [];
-  return listings
-    .filter((l) => l.dealType === deal && (l.status === "ready" || l.status === "posted"))
-    .map((l) => {
-      let score = 0;
-      if (c.propertyType && l.propertyType === c.propertyType) score += 3;
-      else if (c.propertyType) score -= 3;
-      if (c.district && l.district.toLowerCase().includes(c.district.toLowerCase())) score += 2;
-      if (c.budget !== null && l.price !== null) score += l.price <= c.budget * 1.05 ? 3 : -4;
-      if (c.rooms !== null && l.rooms !== null) score += l.rooms === c.rooms ? 2 : Math.abs(l.rooms - c.rooms) === 1 ? 0 : -2;
-      return { l, score };
-    })
-    .filter((x) => x.score >= 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6)
-    .map((x) => x.l);
-}
-
 // ---- Viewings --------------------------------------------------------------------
 
 // listingId and clientId are "" when there is none, or when it was deleted.

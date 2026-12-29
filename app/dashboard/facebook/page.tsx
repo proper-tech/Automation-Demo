@@ -11,6 +11,7 @@ import { useAgent } from "../AgentContext";
 import { api } from "../bot/api";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
+import { WhoSuits } from "../listings/WhoSuits";
 import { ReminderSetting } from "../ShareReminder";
 import { Face, Photo } from "../ui";
 
@@ -109,6 +110,7 @@ export default function FacebookPage() {
               </button>
             ))}
           </div>
+          <WhoSuits id={l.id} />
           <div className="post-cols">
             <article className="fb-post">
               <header><Face name={agent?.name ?? "А"} size={44} /><p><strong>{agent?.name}</strong>{l.status === "ready" ? "Удахгүй гарна" : l.postedAt ? dateTime(l.postedAt) : ""}</p></header>

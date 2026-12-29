@@ -16,20 +16,22 @@ import "./dashboard.css";
 
 type Item = { href: string; label: string; icon: IconName; exact?: boolean };
 
-// What the system does for the agent, and how the month is going. Always in view: along the top on a
-// computer, along the bottom on a phone.
+// What the agent opens every day. Always in view: along the top on a computer, along the bottom on a phone.
+// A phone has room for four, so there the clients are the first line behind "Бусад".
+const CLIENTS: Item = { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" };
 const NAV: Item[] = [
   { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
+  { href: "/dashboard/listings", label: "Зарууд", icon: "building" },
+  CLIENTS,
   { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
-  { href: "/dashboard/facebook", label: "Facebook", icon: "facebook" },
   { href: "/dashboard/kpi", label: "KPI", icon: "chart" },
 ];
 // Everything else is behind "Бусад".
 const WORK: Item[] = [
-  { href: "/dashboard/listings", label: "Миний зарууд", icon: "building" },
-  { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" },
+  CLIENTS,
   { href: "/dashboard/viewings", label: "Үзлэгүүд", icon: "calendar" },
-  { href: "/dashboard/groups", label: "ФБ Группууд", icon: "share" },
+  { href: "/dashboard/facebook", label: "Facebook пост", icon: "facebook" },
+  { href: "/dashboard/groups", label: "Facebook группууд", icon: "share" },
 ];
 const RESULTS: Item[] = [
   { href: "/dashboard/progress", label: "Зарын явц", icon: "pulse" },
@@ -104,8 +106,9 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
 
   const active = (n: Item) => (n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
   const nav = adminView ? ADMIN_NAV : NAV;
+  const moreOn = open || !nav.some(active) ? "on" : !adminView && active(CLIENTS) ? "on-phone" : "";
   const link = (n: Item) => (
-    <Link key={n.href} href={n.href} aria-current={active(n) ? "page" : undefined} onClick={() => setOpen(false)}>
+    <Link key={n.href} href={n.href} className={n === CLIENTS ? "clients-link" : undefined} aria-current={active(n) ? "page" : undefined} onClick={() => setOpen(false)}>
       <Icon name={n.icon} size={22} />
       {n.label}
     </Link>
@@ -120,7 +123,7 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
           <Link href="/dashboard" className="top-logo" aria-label="Агент Про, нүүр хуудас"><Logo /></Link>
           <nav className="top-nav" aria-label="Үндсэн цэс">
             {nav.map(link)}
-            <button ref={moreButton} type="button" className={open || !nav.some(active) ? "on" : ""} aria-expanded={open} aria-controls="more" onClick={() => setOpen((v) => !v)}>
+            <button ref={moreButton} type="button" className={moreOn} aria-expanded={open} aria-controls="more" onClick={() => setOpen((v) => !v)}>
               <Icon name="dots" size={22} />
               Бусад
             </button>

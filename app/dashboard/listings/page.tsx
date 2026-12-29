@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WhoSuits } from "./WhoSuits";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { Listing, Status } from "@/lib/listings";
@@ -10,7 +11,6 @@ import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { LIMITS } from "@/lib/limits";
 import { AnimatePresence, motion } from "motion/react";
-import Magnet from "../../components/reactbits/Magnet";
 import { SwapIcon } from "../motion";
 import { Select } from "../../components/Select";
 
@@ -151,13 +151,8 @@ export default function ListingsPage() {
       <header className="page-head">
         <div>
           <h1>Миний зарууд</h1>
-          <p className="muted wide-only">Зараа оруулаад «Нийтлэх» дарна. Facebook, Instagram-д систем өөрөө нийтэлнэ.</p>
+          <p className="muted wide-only">«Нийтлэх» дарсан зарыг систем Facebook, Instagram-д өөрөө тавина.</p>
         </div>
-        <Magnet padding={40} magnetStrength={4} maxOffset={8}>
-          <Link href="/dashboard/listings/new" className="btn primary wide-only">
-            <Icon name="plus" /> Шинэ зар
-          </Link>
-        </Magnet>
       </header>
 
       {justSaved && (
@@ -273,7 +268,7 @@ export default function ListingsPage() {
                 )}
                 {(l.status === "ready" || l.status === "posted") && (
                   <Link href={`/dashboard/listings/${l.id}/share`} className="btn soft sm next">
-                    <Icon name="share" size={14} /> Хуваалцах
+                    <Icon name="share" size={14} /> Группт тавих
                   </Link>
                 )}
                 {l.status === "sold" && (
@@ -284,7 +279,7 @@ export default function ListingsPage() {
                 {/* Expanding buttons: icon only until hovered or focused (labels always show on touch screens). */}
                 <button className="btn ghost sm xbtn" onClick={() => copyLink(l)} aria-label="Үйлчлүүлэгчид илгээх холбоос хуулах">
                   <SwapIcon name={copiedId === l.id ? "check" : "link"} />
-                  <span className="xbtn-label">{copiedId === l.id ? "Хуулсан" : "Холбоос"}</span>
+                  <span className="xbtn-label">{copiedId === l.id ? "Хуулсан" : "Холбоос хуулах"}</span>
                 </button>
                 {l.status !== "sold" && (
                   <button className="btn ghost sm xbtn" onClick={() => setSelling(l)} aria-label="Зарагдсан гэж тэмдэглэх">
@@ -298,6 +293,9 @@ export default function ListingsPage() {
                     <Link href={`/dashboard/listings/${l.id}`}><Icon name="edit" size={14} /> Засах</Link>
                     <a href={`/p/${l.id}`} target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Нийтийн хуудсыг нээх</a>
                     <button onClick={() => duplicate(l)}><Icon name="copy" size={14} /> Хуулбарлах</button>
+                    {(l.status === "ready" || l.status === "posted") && (
+                      <Link href={`/dashboard/listings/${l.id}/clients`}><Icon name="users" size={14} /> Тохирох үйлчлүүлэгчид</Link>
+                    )}
                     {l.status === "ready" && (
                       <button onClick={() => patch(l, { status: "draft" })}>
                         <Icon name="stop" size={14} /> Нийтлэхийг болих
@@ -391,6 +389,7 @@ const shortDate = (iso: string) => {
 
 // Shown right after saving, so the agent knows what happens next without asking anyone.
 function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; title: string; onClose: () => void }) {
+  const people = <WhoSuits id={id} />;
   return (
     <section className={sent ? "card saved-card sent" : "card saved-card"} role="status">
       <button className="saved-close" onClick={onClose} aria-label="Хаах">×</button>
@@ -398,19 +397,23 @@ function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; ti
         <>
           <h2><Icon name="check" size={22} /> Боллоо. Таны зар нийтлэгдэхээр дараалалд орлоо.</h2>
           {title && <p className="muted">{title}</p>}
+          {people}
           <ol className="journey-steps">
             <li className="done"><span className="n"><Icon name="check" size={16} /></span><div><strong>Хадгалагдсан</strong><span>Таны зар системд орсон.</span></div></li>
             <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Facebook, Instagram-д гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 30 минутын дотор.</span></div></li>
-            <li><span className="n">3</span><div><strong>ФБ Группуудад хуваалцах</strong><span>Өөрийн Facebook-ээс зар тавьдаг группууддаа хуваалцана. Зураг, текст нь бэлэн.</span></div></li>
+            <li><span className="n">3</span><div><strong>Facebook группт тавих</strong><span>Зар тавьдаг группууддаа өөрийн Facebook-ээс тавина. Зураг, текст нь бэлэн.</span></div></li>
           </ol>
           <p className="warn-line"><Icon name="alert" size={16} /> «Гараар пост» хэсгээс дахин пост хийх хэрэггүй. Нэг зар хоёр удаа гарна.</p>
           <div className="saved-actions">
-            <Link href={`/dashboard/listings/${id}/share`} className="btn primary"><Icon name="share" /> Одоо ФБ Группуудад хуваалцах</Link>
+            <Link href={`/dashboard/listings/${id}/share`} className="btn primary"><Icon name="share" /> Одоо группт тавих</Link>
             <Link href="/dashboard/listings/new" className="btn ghost"><Icon name="plus" /> Дахин шинэ зар оруулах</Link>
           </div>
         </>
       ) : (
-        <h2><Icon name="check" size={22} /> Хадгалагдлаа{title ? `: ${title}` : ""}</h2>
+        <>
+          <h2><Icon name="check" size={22} /> Хадгалагдлаа{title ? `: ${title}` : ""}</h2>
+          {people}
+        </>
       )}
     </section>
   );

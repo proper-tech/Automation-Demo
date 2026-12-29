@@ -163,8 +163,8 @@ export default function PrivacyPage() {
           <ul>
             <li>
               The text of Messenger messages and a Page-scoped user ID. We store conversations that the AI answered.
-              When a person asks the chatbot something, their Facebook name, their messages and any phone number they
-              write are saved automatically in the client records of the agent who runs the Page.
+              When a person asks the chatbot something, their Facebook name, their messages, any phone number they
+              write and the kind of property they are looking for are saved automatically in the client records of the agent who runs the Page.
             </li>
             <li>The text and ID of comments on posts. We check the text for keywords and do not store it.</li>
           </ul>
@@ -196,7 +196,10 @@ export default function PrivacyPage() {
               service the agent chose the
               person’s message, a few messages from the last 24 hours and the agent’s own business information to
               prepare a reply. We do not send the person’s name or Facebook ID. When an agent asks AI to write a listing
-              description or explain a price comparison, we send that same service the listing details and photos.
+              description or explain a price comparison, we send that same service the listing details and photos. When an
+              agent asks AI to fill in a listing, we send the text the agent spoke or pasted. When an agent asks AI to word a
+              message to a client, we send the listing and what the client is looking for, without the client’s name, phone
+              number or notes.
             </li>
             <li><strong>Vercel and Neon:</strong> to host the app and its database.</li>
             <li><strong>OpenFreeMap:</strong> to show the map on the agent’s listing progress page. The browser loads it directly, so the IP address and the area viewed reach that service.</li>

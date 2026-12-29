@@ -72,8 +72,8 @@ export default function ViewingsPage() {
           <Link href={`/dashboard/listings/${v.listingId}`}><strong>{title(v.listingId)}</strong></Link>
           <span className="muted small">
             {c ? <Link href={`/dashboard/clients/${c.id}`}>{c.name}</Link> : "Үйлчлүүлэгч сонгоогүй"}
-            {c?.phone && <> · <a href={`tel:${c.phone}`}>{c.phone}</a></>}
-            {v.note && <> · {v.note}</>}
+            {c?.phone && <>, <a href={`tel:${c.phone}`}>{c.phone}</a></>}
+            {v.note && <>, {v.note}</>}
           </span>
           {v.feedback && <span className="feedback">“{v.feedback}”</span>}
         </div>

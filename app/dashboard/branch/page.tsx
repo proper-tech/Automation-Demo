@@ -16,7 +16,7 @@ const COUNTS: { key: Count; label: string }[] = [
   { key: "viewings", label: "Болсон үзлэг" },
   { key: "newListings", label: "Шинэ зар" },
   { key: "newClients", label: "Шинэ үйлчлүүлэгч" },
-  { key: "shares", label: "Группт хуваалцсан" },
+  { key: "shares", label: "Группт тавьсан" },
   { key: "activeListings", label: "Идэвхтэй зар" },
 ];
 

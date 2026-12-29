@@ -42,7 +42,7 @@ export function activityFeed(d: { listings: Listing[]; clients: Client[]; viewin
     add(l.postedAt, "facebook", "Facebook-т нийтэлсэн", l.title, href);
     if (l.status === "sold") add(l.soldAt, "deal", l.dealType === "rent" ? "Түрээслүүлсэн" : "Зарсан", l.title, href);
   }
-  for (const s of d.shares) add(s.sharedAt, "facebook", `«${s.groupName}» группт хуваалцсан`, listingName(s.listingId), s.postUrl || `/dashboard/listings/${s.listingId}/share`);
+  for (const s of d.shares) add(s.sharedAt, "facebook", `«${s.groupName}» группт тавьсан`, listingName(s.listingId), s.postUrl || `/dashboard/listings/${s.listingId}/share`);
   for (const c of d.clients) {
     const href = `/dashboard/clients/${c.id}`;
     add(c.createdAt, "client", "Шинэ үйлчлүүлэгч", c.name, href);
@@ -51,7 +51,7 @@ export function activityFeed(d: { listings: Listing[]; clients: Client[]; viewin
   }
   for (const v of d.viewings) {
     const who = clientName[v.clientId];
-    const detail = who ? `${listingName(v.listingId)} · ${who}` : listingName(v.listingId);
+    const detail = who ? `${listingName(v.listingId)}, ${who}` : listingName(v.listingId);
     add(v.createdAt, "viewing", "Үзлэг товлосон", detail, "/dashboard/viewings");
     if (v.status === "done") add(v.at, "viewing", "Үзлэг болсон", detail, "/dashboard/viewings");
   }
@@ -106,9 +106,9 @@ export function listingHealth(
       if (done >= 3 && planned === 0) tips.push({ text: `${done} үзлэг болсон ч гэрээ болоогүй. Үнийг эзэнтэй нь ярилцаарай.`, action: "Зараа засах", href: edit });
       else if (opens.total >= 20 && done + planned === 0) tips.push({ text: `Холбоосыг ${opens.total} удаа нээсэн ч үзлэг алга. Үнэ, зургаа шалгаарай.`, action: "Зараа засах", href: edit });
       if (d.groups.length > 0 && days >= 1 && !d.shares.some((s) => s.listingId === l.id && s.sharedAt >= weekAgo)) {
-        tips.push({ text: "Сүүлийн 7 хоногт группт хуваалцаагүй байна.", action: "Хуваалцах", href: share });
+        tips.push({ text: "Сүүлийн 7 хоногт группт тавиагүй байна.", action: "Группт тавих", href: share });
       } else if (days >= 7 && opens.week === 0 && d.countingSince && d.countingSince < weekAgo) {
-        tips.push({ text: "Энэ 7 хоногт холбоосыг хэн ч нээгээгүй. Дахин хуваалцаарай.", action: "Хуваалцах", href: share });
+        tips.push({ text: "Энэ 7 хоногт холбоосыг хэн ч нээгээгүй. Дахин тавиарай.", action: "Группт тавих", href: share });
       }
       if (days >= LONG_ON_MARKET_DAYS) tips.push({ text: `${days} хоног болжээ. Үнэ эсвэл нүүр зургаа шинэчлээрэй.`, action: "Зараа засах", href: edit });
       if (l.description.length < MIN_DESCRIPTION) tips.push({ text: "Тайлбар богино байна. Давуу талыг нь бичээрэй.", action: "Тайлбар нэмэх", href: edit });

@@ -69,7 +69,7 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
     if (!res.ok) return flash(data.error || `Алдаа (${res.status})`);
     setShares((x) => [data.share, ...x.filter((s) => s.id !== data.share.id)]);
     setOpened("");
-    flash(`«${g.name}» группт хуваалцсан гэж бүртгэлээ.`);
+    flash(`«${g.name}» группт тавьсан гэж бүртгэлээ.`);
   }
 
   async function undo(s: Share) {
@@ -82,14 +82,14 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
       <header className="page-head">
         <div>
           <Link href="/dashboard/listings" className="muted small">← Миний зарууд</Link>
-          <h1>ФБ Группуудад хуваалцах</h1>
+          <h1>Facebook группт тавих</h1>
           <p className="muted">{listing.title}</p>
         </div>
       </header>
 
       {!listing.active && (
         <p className="note err-note">
-          Энэ зар идэвхгүй байна. {listing.status === "draft" ? "Эхлээд «Нийтлэх» дарна уу." : "Зарагдсан зарыг хуваалцах шаардлагагүй."}
+          Энэ зар идэвхгүй байна. {listing.status === "draft" ? "Эхлээд «Нийтлэх» дарна уу." : "Зарагдсан зарыг тавих шаардлагагүй."}
         </p>
       )}
 
@@ -99,18 +99,18 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
 
       <section className="card share-step">
         <div className="card-head">
-          <h2>{pagePost ? "Page дээрх постоо группуудад хуваалцах" : "Группуудад нийтлэх"}</h2>
+          <h2>{pagePost ? "Хуудсан дээрх постоо группт тавих" : "Группуудад нийтлэх"}</h2>
           {groups.length > 0 && <span className="share-count">{doneCount}/{groups.length}</span>}
         </div>
         {pagePost ? (
           <ol className="share-how">
-            <li>«Хуваалцах» дарахад Page дээрх пост шинэ цонхонд нээгдэнэ.</li>
+            <li>«Тавих» дарахад Page дээрх пост шинэ цонхонд нээгдэнэ.</li>
             <li>Постын доорх <b>Share / Хуваалцах</b> → <b>Group / Бүлэг</b> → группээ сонгоод <b>Post</b> дарна.</li>
-            <li>Энэ цонх руугаа буцаж ирээд <b>«Хуваалцлаа»</b> дарна. Дараагийн групп бэлэн болно.</li>
+            <li>Энэ цонх руугаа буцаж ирээд <b>«Тавьчихлаа»</b> дарна. Дараагийн групп бэлэн болно.</li>
           </ol>
         ) : (
           <p className="muted small how">
-            «Нээх» дарж группт ороод доорх зураг, текстээр пост хийнэ. Дараа нь энд буцаж ирээд «Хуваалцлаа» дарна.
+            «Нээх» дарж группт ороод доорх зураг, текстээр пост хийнэ. Дараа нь энд буцаж ирээд «Тавьчихлаа» дарна.
           </p>
         )}
 
@@ -125,11 +125,11 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
           <>
             {listing.active && next && !opened && (
               <button className="big primary share-next-btn" onClick={() => open(next)}>
-                <Icon name="share" /> «{next.name}» группт {pagePost ? "хуваалцах" : "нийтлэх"}
+                <Icon name="share" /> «{next.name}» группт {pagePost ? "тавих" : "нийтлэх"}
               </button>
             )}
             {listing.active && todo.length === 0 && (
-              <p className="ok share-all-done"><Icon name="check" size={16} /> Бүх группт хуваалцсан байна.</p>
+              <p className="ok share-all-done"><Icon name="check" size={16} /> Бүх группт тавьсан байна.</p>
             )}
             <ul className="group-rows">
               {groups.map((g) => (
@@ -196,8 +196,8 @@ function PagePostLink({ listingId, status, onSaved }: { listingId: string; statu
     <section className="card page-post-card">
       <p>
         {status === "ready"
-          ? "Зар Page дээр гармагц постын холбоос энд өөрөө орж ирнэ. Тэр үед группуудад нэг товчоор хуваалцана."
-          : "Page дээрх постын холбоос алга. Нэг удаа буулгачихвал группуудад нэг товчоор хуваалцана."}
+          ? "Зар Page дээр гармагц постын холбоос энд өөрөө орж ирнэ. Тэр үед группуудад нэг товчоор тавина."
+          : "Page дээрх постын холбоос алга. Нэг удаа буулгачихвал группуудад нэг товчоор тавина."}
       </p>
       <form className="paste-row" onSubmit={save}>
         <input type="url" inputMode="url" placeholder="Page дээрх постын холбоос" value={link} onChange={(e) => setLink(e.target.value)} maxLength={LIMITS.link} aria-label="Page дээрх постын холбоос" />
@@ -338,7 +338,7 @@ function GroupRow({
           <strong>{group.name}</strong>
           {last ? (
             <span className="small">
-              <Icon name="check" size={13} /> Хуваалцсан {shortDate(last.sharedAt)}
+              <Icon name="check" size={13} /> Тавьсан {shortDate(last.sharedAt)}
               {last.postUrl && <> · <a href={last.postUrl} target="_blank" rel="noreferrer">Пост</a></>}
               {recent && (
                 <>
@@ -348,7 +348,7 @@ function GroupRow({
               )}
             </span>
           ) : (
-            <span className="small muted">Хуваалцаагүй</span>
+            <span className="small muted">Тавиагүй</span>
           )}
         </div>
         <div className="group-actions">
@@ -359,7 +359,7 @@ function GroupRow({
           )}
           {!opened && (
             <button className={recent ? "btn ghost sm" : "btn primary sm"} onClick={onOpen} disabled={disabled}>
-              <Icon name="share" size={14} /> {recent ? "Дахин" : viaPage ? "Хуваалцах" : "Нээх"}
+              <Icon name="share" size={14} /> {recent ? "Дахин" : viaPage ? "Тавих" : "Нээх"}
             </button>
           )}
         </div>
@@ -367,8 +367,8 @@ function GroupRow({
 
       {opened && (
         <div className="confirm-row" role="status">
-          <span>«{group.name}» группт хуваалцсан уу?</span>
-          <button className="btn primary sm" onClick={onConfirm}><Icon name="check" size={14} /> Хуваалцлаа</button>
+          <span>«{group.name}» группт тавьсан уу?</span>
+          <button className="btn primary sm" onClick={onConfirm}><Icon name="check" size={14} /> Тавьчихлаа</button>
           <button className="btn ghost sm" onClick={onOpen}>Дахин нээх</button>
           <button className="link small muted" onClick={onCancel}>Болих</button>
         </div>

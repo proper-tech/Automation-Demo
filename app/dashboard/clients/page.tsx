@@ -81,7 +81,7 @@ export default function ClientsPage() {
         </div>
       ) : (
         <div className="card flush">
-          <table className="table">
+          <table className="table clients-table">
             <thead>
               <tr>
                 <th>Нэр</th>
@@ -104,11 +104,11 @@ export default function ClientsPage() {
                     <td>
                       {NEED_LABEL[c.need]}
                       <span className="muted small block">
-                        {[c.district, c.rooms != null && `${c.rooms} өрөө`, c.budget != null && moneyShort(c.budget)].filter(Boolean).join(" · ")}
+                        {[c.district, c.rooms != null && `${c.rooms} өрөө`, c.budget != null && moneyShort(c.budget)].filter(Boolean).join(", ")}
                       </span>
                     </td>
                     <td><span className={`badge st-${shownStage(c.stage)}`}>{STAGE_LABEL[c.stage]}</span></td>
-                    <td className={late ? "late" : ""}>{c.nextFollowUp ? <>{late && <Icon name="alert" size={14} />} {dateTime(c.nextFollowUp)}</> : <span className="muted">—</span>}</td>
+                    <td className={late ? "call-at late" : c.nextFollowUp ? "call-at" : "call-at none"}>{c.nextFollowUp ? <><span className="call-label">Эргэж залгах: </span>{late && <Icon name="alert" size={14} />} {dateTime(c.nextFollowUp)}</> : <span className="muted">—</span>}</td>
                     <td className="right" onClick={(e) => e.stopPropagation()}>
                       {c.phone && (
                         <a className="btn-sm" href={`tel:${c.phone}`}><Icon name="phone" size={14} /> Залгах</a>

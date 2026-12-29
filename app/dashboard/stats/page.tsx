@@ -39,8 +39,8 @@ export default function StatsPage() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Статистик</h1>
-          <p className="muted">Ажлын үр дүн улирлаар.</p>
+          <h1>Улирлын тайлан</h1>
+          <p className="muted">Гэрээ, шимтгэл, зар, үйлчлүүлэгч улирал бүрээр.</p>
         </div>
         {data.years.length > 1 && (
           <div className="year-pick">
@@ -121,7 +121,7 @@ function Extra({ label, value, sub }: { label: string; value: string | null; sub
 function QuarterChart({ quarters, metric, title }: { quarters: QuarterRow[]; metric: Metric; title: string }) {
   const max = Math.max(0, ...quarters.map((q) => q[metric]));
   return (
-    <figure className="qchart">
+    <figure className={max ? "qchart" : "qchart none"}>
       <figcaption>{title}</figcaption>
       <div className="qcols">
         {quarters.map((q, i) => {

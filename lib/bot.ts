@@ -4,7 +4,7 @@
 import { getKey } from "./aiKeys";
 import { AiReply, CHATBOT_CREDITS, ChatTurn, generateReply, resolveAi } from "./botAi";
 import { BotConfig } from "./botConfig";
-import { ASK_MORE, Card, cardsAsText, introText, isVague, mayBeSearch, NOTHING_FOUND, readWish, searchListings, toCard } from "./botSearch";
+import { ASK_MORE, Card, cardsAsText, introText, mayBeSearch, NOTHING_FOUND, readWish, searchListings, toCard } from "./botSearch";
 import { hasSources, sourcesText } from "./botSources";
 import {
   addMessages,
@@ -17,7 +17,8 @@ import {
   setLastError,
   startHandoff,
 } from "./fbPages";
-import { saveLead } from "./leads";
+import { saveLead, saveWish } from "./leads";
+import { isVague, type Wish } from "./match";
 import { graphDelete, graphJson, graphPost } from "./graph";
 import { assertCredits, NoCreditsError, recordUsage } from "./usage";
 
@@ -201,7 +202,7 @@ export async function withKeyOwner(next: BotConfig, saved: BotConfig, agentId: s
   return { ...next, aiKeyOwner: keepOwner ? saved.aiKeyOwner : agentId };
 }
 
-export type BotAnswer = { text: string; intro: string; cards: Card[] };
+export type BotAnswer = { text: string; intro: string; cards: Card[]; wish?: Wish };
 
 // Listings for someone looking for a property. Null when the message is about something else.
 // Counts as one reply: when it turns out to be an ordinary question, the answer to that is what is paid for.
@@ -223,12 +224,12 @@ async function findListings(page: PageWithToken, payer: string, history: ChatTur
     listingId: null,
   });
   if (!wish) return null;
-  if (isVague(wish)) return { text: ASK_MORE, intro: "", cards: [] };
+  if (isVague(wish)) return { text: ASK_MORE, intro: "", cards: [], wish };
   const matches = await searchListings(page.agentIds, wish);
-  if (!matches.length) return { text: NOTHING_FOUND, intro: "", cards: [] };
+  if (!matches.length) return { text: NOTHING_FOUND, intro: "", cards: [], wish };
   const intro = introText(matches);
   const cards = matches.map((m) => toCard(m, base));
-  return { text: cardsAsText(intro, cards, false), intro, cards };
+  return { text: cardsAsText(intro, cards, false), intro, cards, wish };
 }
 
 // The bot's answer to a free message: listings, or the AI's own words. Empty text: the AI had nothing to say.
@@ -273,11 +274,14 @@ async function handleMessage(page: PageWithToken, m: Messaging, base: string) {
   const lead = said
     ? saveLead(page, sender, said).catch((err) => console.error(`[bot] page ${page.id}: client not saved:`, err))
     : undefined;
+  let wish: Wish | undefined;
   try {
-    await answer(page, sender, payload, text, base);
+    wish = await answer(page, sender, payload, text, base);
   } finally {
     await lead;
   }
+  // After the lead: the client it belongs to exists by now.
+  if (wish) await saveWish(page, sender, wish).catch((err) => console.error(`[bot] page ${page.id}: wish not saved:`, err));
 }
 
 // What the person asked for, in words the agent will read. Empty for "hi" and "Get Started": nothing asked yet.
@@ -291,10 +295,12 @@ function leadText(c: BotConfig, payload: string, text: string) {
 }
 
 // The answer is already sent: failing to keep a copy must not look like a failed answer.
-const logAnswer = (page: PageWithToken, sender: string, said: string, reply: string | null) =>
-  addMessages(page.id, sender, said.slice(0, 2000), reply && reply.slice(0, 1900), true).catch((err) => console.error(`[bot] page ${page.id}: answer not kept:`, err));
+const logAnswer = async (page: PageWithToken, sender: string, said: string, reply: string | null): Promise<undefined> => {
+  await addMessages(page.id, sender, said.slice(0, 2000), reply && reply.slice(0, 1900), true).catch((err) => console.error(`[bot] page ${page.id}: answer not kept:`, err));
+};
 
-async function answer(page: PageWithToken, sender: string, payload: string, text: string, base: string) {
+// Returns what the person is looking for, when they said so.
+async function answer(page: PageWithToken, sender: string, payload: string, text: string, base: string): Promise<Wish | undefined> {
   const c = page.config;
   const recipient = { id: sender };
 
@@ -351,6 +357,7 @@ async function answer(page: PageWithToken, sender: string, payload: string, text
   else await sendText(page, recipient, reply, true);
   await addMessages(page.id, sender, text.slice(0, 2000), reply.slice(0, 1900));
   if (page.lastError) await setLastError(page.id, null); // the AI works again
+  return found.wish;
 }
 
 // ---------- Entry point ----------

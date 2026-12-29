@@ -32,7 +32,7 @@ export default function GroupsPage() {
   }
 
   async function remove(g: Group) {
-    if (!window.confirm(`«${g.name}» группийг жагсаалтаас хасах уу? Өмнөх хуваалцсан бүртгэл хэвээр үлдэнэ.`)) return;
+    if (!window.confirm(`«${g.name}» группийг жагсаалтаас хасах уу? Өмнө тавьсан бүртгэл хэвээр үлдэнэ.`)) return;
     await fetch(`/api/groups/${g.id}`, { method: "DELETE" });
     setGroups((x) => x!.filter((y) => y.id !== g.id));
   }
@@ -41,8 +41,8 @@ export default function GroupsPage() {
     <div className="page simple">
       <header className="page-head">
         <div>
-          <h1>ФБ Группууд</h1>
-          <p className="muted">Зар тавьдаг Facebook группуудаа энд нэг удаа нэмнэ. Зар бүрийн «Хуваалцах» хэсэгт эдгээр гарч ирнэ.</p>
+          <h1>Facebook группууд</h1>
+          <p className="muted">Зар тавьдаг Facebook группуудаа энд нэг удаа нэмнэ. Зар бүрийн «Группт тавих» хэсэгт эдгээр гарч ирнэ.</p>
         </div>
       </header>
 

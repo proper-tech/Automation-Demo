@@ -26,6 +26,7 @@ export default function ChatsPage() {
   const [data, setData] = useState<Chats | null>(null);
   const [picked, setPicked] = useState("");
   const [talk, setTalk] = useState<{ key: string; data: Talk } | null>(null);
+  const [reachable, setReachable] = useState(true); // false: Facebook has no way to send messages here yet
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState("");
@@ -54,6 +55,10 @@ export default function ChatsPage() {
     window.addEventListener("focus", load);
     return () => { clearInterval(id); window.removeEventListener("focus", load); };
   }, [load]);
+
+  useEffect(() => {
+    api<{ botReady: boolean }>("/api/auth/config").then((c) => setReachable(c.botReady)).catch(() => undefined);
+  }, []);
 
   const chat = data?.chats.find((c) => keyOf(c) === picked) ?? data?.chats[0];
   const key = chat ? keyOf(chat) : "";
@@ -99,12 +104,16 @@ export default function ChatsPage() {
   const toggle = (next: boolean) => act(() => api("/api/bot", json("POST", { pageId, action: next ? "activate" : "deactivate" })));
   const hand = (c: Chat, toAgent: boolean) => act(() => api("/api/bot/handoffs", json(toAgent ? "POST" : "DELETE", { pageId: c.pageId, senderId: c.senderId })));
 
+  // Answers from today prove that messages do arrive, whatever the settings here say.
+  const cut = on && !reachable && !t.answers;
   const title = !pages.length ? "Би таны оронд хариулж чадна"
     : waiting ? `${waiting} хүн таныг хүлээж байна`
     : !on ? "Би амарч байна"
+    : cut ? "Чатбот мессеж хүлээн авахгүй байна"
     : data.chats.some((c) => c.unanswered && c.state === "bot") ? "Би хариулж чадаагүй мессеж байна" : data.chats.length ? "Би бүгдэд нь хариулж байна" : "Би бэлэн, хүн бичихийг хүлээж байна";
   const line = !pages.length ? "Facebook хуудсаа холбоход Messenger-ээр бичсэн хүн бүрд өдөр шөнөгүй хариулна."
     : t.answers || t.clients ? `Өнөөдөр ${t.answers} удаа хариулж, ${t.clients} шинэ үйлчлүүлэгч бүртгэж, ${t.phones} утас авсан`
+    : cut ? "Facebook-ийн холболт дутуу байна. Админдаа хэлээрэй."
     : on ? "Өнөөдөр хараахан хариулсан мессеж алга" : "Унтраалттай үед хэнд ч хариулахгүй";
   const shown = talk?.key === key ? talk.data : null;
 
@@ -113,7 +122,7 @@ export default function ChatsPage() {
       <section className="band chat">
         <div className="band-row">
           <div className="band-title">
-            <Robot size={96} asleep={pages.length > 0 && !on} />
+            <Robot size={96} asleep={pages.length > 0 && (!on || cut)} />
             <div><h1>{title}</h1><p>{line}</p></div>
           </div>
           {page && (
