@@ -4,11 +4,14 @@ import { Icon } from "./Icon";
 
 // Small pieces shared by the home, chatbot, Facebook and KPI pages.
 
-// A circle with the person's first letter.
-export function Face({ name, size = 52 }: { name: string; id?: string; size?: number }) {
+const TINTS = ["#ffd0c2", "#ffe39a", "#c9dcff", "#cdeedd", "#e6d6fb"];
+
+// A circle with the person's first letter; the colour stays the same for the same person.
+export function Face({ name, id = name, size = 52 }: { name: string; id?: string; size?: number }) {
   const known = !name.startsWith("Messenger хэрэглэгч");
+  const tint = TINTS[[...id].reduce((s, c) => s + c.charCodeAt(0), 0) % TINTS.length];
   return (
-    <span className="face" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
+    <span className="face" style={{ width: size, height: size, fontSize: size * 0.42, background: tint }} aria-hidden="true">
       {known ? name.trim()[0]?.toUpperCase() : <Icon name="users" size={size * 0.44} />}
     </span>
   );

@@ -15,7 +15,6 @@ import { SampleBar } from "./Samples";
 import { Face } from "./ui";
 import { ReminderWatcher } from "./ShareReminder";
 import "./dashboard.css";
-import "./look.css";
 
 type Item = { href: string; label: string; icon: IconName; exact?: boolean; also?: string[] };
 
