@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Chat } from "@/lib/chats";
 import { dayLabel, timeOf } from "@/lib/format";
 import { Robot } from "../components/Robot";
-import { Day, hello, type DayData } from "./Day";
+import { Day, type DayData } from "./Day";
 import { Icon, type IconName } from "./Icon";
 import { Loading } from "./Loading";
 import { SampleButton } from "./Samples";
@@ -129,12 +129,12 @@ export default function HomePage() {
 
   return (
     <div className="screen">
+      <Day data={o.day} name={o.agent.name.split(/\s+/)[0]} botOn={o.botOn} />
       <div className="screen-body home-body">
         <section>
-          <p className="hello">{hello()}, {o.agent.name.split(/\s+/)[0]}</p>
           {empty ? (
             <>
-              <h1 className="h1">Эхний зараа оруулъя</h1>
+              <h2 className="h2">Эхний зараа оруулъя</h2>
               <ol className="first-steps">
                 <li><strong>Зургаа сонгоно</strong>Зураг, дүүрэг, үнэ гурав хангалттай.</li>
                 <li><strong>«Нийтлэх» дарна</strong>Систем Facebook хуудас, Instagram-д өөрөө тавина.</li>
@@ -147,7 +147,7 @@ export default function HomePage() {
               </div>
             </>
           ) : (
-            <h1 className="h1">{jobs.length ? `Танд ${jobs.length} ажил үлдлээ` : done.length ? "Бүгдийг хийчихлээ" : "Өнөөдөр хийх ажил алга"}</h1>
+            <h2 className="h2">{jobs.length ? `Танд ${jobs.length} ажил үлдлээ` : done.length ? "Бүгдийг хийчихлээ" : "Өнөөдөр хийх ажил алга"}</h2>
           )}
           <ul className="jobs">
             {(all ? jobs : jobs.slice(0, SHOWN)).map((j) => (
@@ -172,7 +172,6 @@ export default function HomePage() {
             <span className="kpi-peek-house" aria-hidden="true">{Array.from({ length: 20 }, (_, i) => <i key={i} className={i < Math.round(o.score / 5) ? "on" : ""} />)}</span>
             <span>Энэ сарын оноо<strong>{o.score}<small> / 100</small></strong></span>
           </Link>
-          {!empty && <Day data={o.day} botOn={o.botOn} />}
         </aside>
       </div>
       {toast && (
