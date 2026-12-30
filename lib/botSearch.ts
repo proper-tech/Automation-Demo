@@ -95,7 +95,7 @@ export type Match = { listing: Listing; exact: boolean; notes: string[] };
 export async function searchListings(agentIds: string[], w: Wish): Promise<Match[]> {
   const rows = await query(
     `SELECT l.*, COALESCE(NULLIF(a.phone, ''), l.agent_phone) AS agent_phone FROM listings l JOIN agents a ON a.id = l.owner_id
-     WHERE l.owner_id = ANY($1::text[]) AND l.status IN ('ready', 'posted')
+     WHERE l.owner_id = ANY($1::text[]) AND l.status IN ('ready', 'posted') AND l.id NOT LIKE 'demo-%'
        AND ($2::text = '' OR deal_type = $2::text) AND ($3::text = '' OR property_type = $3::text)
      ORDER BY COALESCE(l.posted_at, l.updated_at) DESC, l.id LIMIT 1000`,
     [agentIds, w.dealType, w.propertyType],

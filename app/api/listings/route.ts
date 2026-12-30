@@ -1,5 +1,6 @@
 import { existingUploads } from "@/lib/ai";
 import { checkImages, createListing, listListings, MAX_IMAGES, sanitize, saveImages } from "@/lib/listings";
+import { isSample } from "@/lib/samples";
 import { caller, requireAgent, unauthorized } from "@/lib/session";
 
 // GET /api/listings?status=ready&q=...  → { listings: Listing[] }
@@ -14,7 +15,8 @@ export async function GET(req: Request) {
     status: url.searchParams.get("status") ?? undefined,
     q: url.searchParams.get("q") ?? undefined,
   });
-  return Response.json({ listings });
+  // Samples are only for the agent to look at: the automation must never post them.
+  return Response.json({ listings: who.automation ? listings.filter((l) => !isSample(l.id)) : listings });
 }
 
 // POST application/json: listing fields + images (names returned by POST /api/uploads),

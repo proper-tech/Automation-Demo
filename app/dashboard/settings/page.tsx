@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAgent } from "../AgentContext";
 import { LIMITS } from "@/lib/limits";
+import { SampleButton } from "../Samples";
 
 export default function SettingsPage() {
   const agent = useAgent();
@@ -67,6 +68,17 @@ export default function SettingsPage() {
         <label className="field"><span>Шинэ нууц үг</span><input type="password" autoComplete="new-password" minLength={LIMITS.passwordMin} maxLength={LIMITS.passwordMax} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required /></label>
         <div className="modal-actions span-all"><button className="btn ghost" disabled={busy}>Нууц үг солих</button></div>
       </form>
+      <section className="card">
+        <h2>Жишээ өгөгдөл</h2>
+        <p className="muted small">
+          Апп-ыг туршихад зориулсан 7 зар, 6 үйлчлүүлэгч, үзлэг, группууд орно. Таны өөрийн бүртгэлд хүрэхгүй, Facebook-т гарахгүй,
+          хүссэн үедээ нэг товчоор арилгана.
+        </p>
+        <div className="sample-acts">
+          <SampleButton className="btn primary">Жишээ өгөгдөл оруулах</SampleButton>
+          <SampleButton remove className="btn ghost">Жишээг арилгах</SampleButton>
+        </div>
+      </section>
       <form className="card form-grid" onSubmit={removeAccount}>
         <h2 className="span-all">Бүртгэлээ устгах</h2>
         <p className="muted small span-all">

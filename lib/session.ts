@@ -91,7 +91,7 @@ export function setAccess(actorId: string, id: string, change: { role?: Role; br
 // Every account with its number of active listings, oldest first (for admins).
 export async function listAgents() {
   const rows = await query(
-    `SELECT a.*, (SELECT count(*)::int FROM listings l WHERE l.owner_id = a.id AND l.status <> 'sold') AS listings
+    `SELECT a.*, (SELECT count(*)::int FROM listings l WHERE l.owner_id = a.id AND l.status <> 'sold' AND l.id NOT LIKE 'demo-%') AS listings
      FROM agents a ORDER BY a.created_at, a.id`,
   );
   return rows.map((r) => toObject<Agent & { listings: number }>(r));
