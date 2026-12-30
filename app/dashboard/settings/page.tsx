@@ -73,6 +73,7 @@ export default function SettingsPage() {
         <p className="muted small">
           Апп-ыг туршихад зориулсан 7 зар, 6 үйлчлүүлэгч, үзлэг, группууд орно. Таны өөрийн бүртгэлд хүрэхгүй, Facebook-т гарахгүй,
           хүссэн үедээ нэг товчоор арилгана.
+          {agent?.role !== "agent" && " «Салбар» хуудсанд 6 агенттай жишээ салбар харагдана. Арилгатал таны жинхэнэ салбарын оронд харагдах боловч тоонд нь нөлөөлөхгүй."}
         </p>
         <div className="sample-acts">
           <SampleButton className="btn primary">Жишээ өгөгдөл оруулах</SampleButton>

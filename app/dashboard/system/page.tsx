@@ -62,7 +62,7 @@ export default function SystemPage() {
   );
 
   return (
-    <div className="page narrow">
+    <div className="page admin-cols">
       <header className="page-head">
         <div>
           <h1>Систем</h1>
@@ -70,7 +70,7 @@ export default function SystemPage() {
         </div>
       </header>
 
-      <section className="card">
+      <section className="card admin-main">
         <h2>Төлөв</h2>
         <ul className="agent-rows">
           {checks.map((c) => (
@@ -83,7 +83,7 @@ export default function SystemPage() {
         {missing > 0 && <p className="muted small">Хувьсагчдыг Vercel → Settings → Environment Variables дээр нэмээд Redeploy хийнэ.</p>}
       </section>
 
-      <section className="card">
+      <section className="card admin-side">
         <h2>Meta дээр бүртгүүлэх хаягууд</h2>
         <p><strong>Facebook Login → Settings → Valid OAuth Redirect URIs</strong></p>
         {copyRow("redirect", a.redirectUri)}

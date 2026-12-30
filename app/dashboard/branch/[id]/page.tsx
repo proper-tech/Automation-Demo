@@ -7,6 +7,7 @@ import { concerns, partsOf, scoreOf } from "@/lib/branchScore";
 import { moneyShort } from "@/lib/format";
 import { Icon } from "../../Icon";
 import { Loading } from "../../Loading";
+import { Face } from "../../ui";
 import { useLoad } from "../../useLoad";
 import { Listings, monthName, type Branch, type BranchAgent } from "../pieces";
 
@@ -29,15 +30,16 @@ function Agent({ data, agent }: { data: Branch; agent: BranchAgent }) {
   const listings = data.listings.filter((l) => l.agentId === agent.id);
 
   return (
-    <div className="screen">
-      <section className="band navy branch-top">
-        <Link href="/dashboard/branch" className="band-link"><Icon name="back" size={20} /> {data.name}</Link>
-        <div className="band-row">
-          <h1>{agent.name}</h1>
-          {agent.phone && <a className="pill plain" href={`tel:${agent.phone}`}><Icon name="phone" size={20} /> {agent.phone}</a>}
-        </div>
-        <div className="branch-cols">
+    <div className="page branch">
+        <header className="page-head">
           <div>
+            <Link href="/dashboard/branch" className="muted small">← {data.name}</Link>
+            <h1 className="branch-who"><Face name={agent.name} id={agent.id} size={56} /> {agent.name}</h1>
+          </div>
+          {agent.phone && <a className="pill go" href={`tel:${agent.phone}`}><Icon name="phone" size={20} /> {agent.phone}</a>}
+        </header>
+        <div className="branch-body even">
+          <section className="card">
             <h2>Сарын оноо, 6 сараар</h2>
             <div className="bars">
               {data.months.map((m, i) => (
@@ -46,8 +48,8 @@ function Agent({ data, agent }: { data: Branch; agent: BranchAgent }) {
                 </button>
               ))}
             </div>
-          </div>
-          <div aria-live="polite">
+          </section>
+          <section className="card" aria-live="polite">
             <h2>{monthName(data.months[at])}: {scores[at]} оноо</h2>
             <ul className="parts">
               {partsOf(month).map((p) => {
@@ -64,10 +66,8 @@ function Agent({ data, agent }: { data: Branch; agent: BranchAgent }) {
               Шинэ үйлчлүүлэгч: {month.clients}.
               {month.commissionUsd > 0 && ` Доллараар авсан ${moneyShort(month.commissionUsd, "USD")} шимтгэл оноонд ороогүй.`}
             </p>
-          </div>
+          </section>
         </div>
-      </section>
-      <div className="page">
         {notes.length > 0 && (
           <section className="card">
             <h2>Анхаарах зүйл</h2>
@@ -79,7 +79,6 @@ function Agent({ data, agent }: { data: Branch; agent: BranchAgent }) {
           {listings.length === 0 && <p className="empty-line"><Icon name="building" /> Одоогоор идэвхтэй зар алга.</p>}
           <Listings listings={listings} />
         </section>
-      </div>
     </div>
   );
 }

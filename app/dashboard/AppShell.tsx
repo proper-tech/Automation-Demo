@@ -40,7 +40,7 @@ const SECTIONS: { href: string; label: string }[][] = [
     { href: "/dashboard/viewings", label: "Үзлэгүүд" },
   ],
 ];
-// Brokers, and admins who belong to a branch (managedBranch in lib/session.ts).
+// Brokers, and admins who belong to a branch (managedBranch in lib/session.ts). With samples loaded it shows a sample branch.
 // It takes the place of their own KPI in the bar, which moves to the menu under their name.
 const BRANCH: Item = { href: "/dashboard/branch", label: "Салбар", icon: "branch" };
 const BRANCH_NAV = NAV.map((n) => (n === KPI ? BRANCH : n));
@@ -59,7 +59,7 @@ export default function AppShell({ agent, asAgent, samples, children }: { agent:
   const router = useRouter();
   const admin = agent.role === "admin";
   const adminView = admin && !asAgent;
-  const seesBranch = agent.role !== "agent" && agent.branchId !== null;
+  const seesBranch = agent.role !== "agent" && (agent.branchId !== null || samples);
   // Login always leads to /dashboard, which is an agent's day. An admin's start page is the agent list.
   const toAdminHome = adminView && path === "/dashboard";
   useEffect(() => {
@@ -169,7 +169,7 @@ export default function AppShell({ agent, asAgent, samples, children }: { agent:
           </nav>
         )}
         <div className="main">
-          {!adminView && samples && <SampleBar />}
+          {samples && (!adminView || path.startsWith("/dashboard/branch")) && <SampleBar />}
           {!adminView && <ReminderWatcher />}
           {toAdminHome ? <Loading rows={2} narrow /> : children}
         </div>

@@ -26,7 +26,8 @@ export function Listings({ listings, withAgent }: { listings: Branch["listings"]
             </span>
             {withAgent && <span className="muted small">{l.agentName}</span>}
           </div>
-          <Link href={`/p/${l.id}`} target="_blank" className="btn-sm">Зар үзэх</Link>
+          {/* The sample branch's listings (lib/sampleBranch.ts) have no page. */}
+          {!l.id.startsWith("demo-") && <Link href={`/p/${l.id}`} target="_blank" className="btn-sm">Зар үзэх</Link>}
         </li>
       ))}
     </ul>

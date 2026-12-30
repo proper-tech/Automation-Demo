@@ -6,6 +6,7 @@ import { dateTime } from "@/lib/format";
 import { Select, toOptions } from "../../components/Select";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
+import { Face } from "../ui";
 
 type Role = "admin" | "broker" | "agent";
 const ROLE_LABEL: Record<Role, string> = { agent: "Агент", broker: "Брокер", admin: "Админ" };
@@ -94,7 +95,7 @@ export default function AgentsPage() {
   if (!data) return err ? <div className="page narrow"><p className="note err-note">{err}</p></div> : <Loading rows={2} narrow />;
 
   return (
-    <div className="page narrow">
+    <div className="page admin-cols">
       <header className="page-head">
         <div>
           <h1>Агентууд</h1>
@@ -121,6 +122,7 @@ export default function AgentsPage() {
         </section>
       )}
 
+      <div className="admin-side">
       <form className="card" onSubmit={(e) => { e.preventDefault(); make({ kind: "invite", email }); }}>
         <h2>Шинэ агент урих</h2>
         <label className="field">
@@ -179,12 +181,15 @@ export default function AgentsPage() {
         )}
       </section>
 
-      <section className="card">
+      </div>
+
+      <section className="card admin-main">
         <h2>Бүртгэлтэй агентууд</h2>
         <p className="muted">Нууц үгээ мартсан хүнд холбоос илгээхийн өмнө бүртгэлтэй утас руу нь залгаж, өөрөө мөн эсэхийг шалгаарай.</p>
         <ul className="agent-rows">
           {data.agents.map((a) => (
             <li key={a.id}>
+              <Face name={a.name} id={a.id} size={48} />
               <div>
                 <strong>
                   {a.name}{a.locked === "self" && " (та)"} <span className={a.role === "agent" ? "badge" : "badge st-won"}>{ROLE_LABEL[a.role]}</span>
