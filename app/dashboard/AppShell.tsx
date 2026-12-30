@@ -19,12 +19,13 @@ type Item = { href: string; label: string; icon: IconName; exact?: boolean };
 // What the agent opens every day. Always in view: along the top on a computer, along the bottom on a phone.
 // A phone has room for four, so there the clients are the first line behind "Бусад".
 const CLIENTS: Item = { href: "/dashboard/clients", label: "Үйлчлүүлэгчид", icon: "users" };
+const KPI: Item = { href: "/dashboard/kpi", label: "KPI", icon: "chart" };
 const NAV: Item[] = [
   { href: "/dashboard", label: "Нүүр", icon: "home", exact: true },
   { href: "/dashboard/listings", label: "Зарууд", icon: "building" },
   CLIENTS,
   { href: "/dashboard/bot", label: "Чатбот", icon: "chat" },
-  { href: "/dashboard/kpi", label: "KPI", icon: "chart" },
+  KPI,
 ];
 // Everything else is behind "Бусад".
 const WORK: Item[] = [
@@ -39,7 +40,9 @@ const RESULTS: Item[] = [
   { href: "/dashboard/stats", label: "Улирлын тайлан", icon: "chart" },
 ];
 // Brokers, and admins who belong to a branch (managedBranch in lib/session.ts).
-const BRANCH: Item = { href: "/dashboard/branch", label: "Миний салбар", icon: "branch" };
+// It takes the place of their own KPI in the bar, which moves behind "Бусад".
+const BRANCH: Item = { href: "/dashboard/branch", label: "Салбар", icon: "branch" };
+const BRANCH_NAV = NAV.map((n) => (n === KPI ? BRANCH : n));
 const SETTINGS: Item = { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" };
 
 // Admins run the service, so their menu holds only that. "Агентаар ажиллах" switches to the agent's menu
@@ -105,7 +108,7 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
   }
 
   const active = (n: Item) => (n.exact ? path === n.href : path === n.href || path.startsWith(n.href + "/"));
-  const nav = adminView ? ADMIN_NAV : NAV;
+  const nav = adminView ? ADMIN_NAV : seesBranch ? BRANCH_NAV : NAV;
   const moreOn = open || !nav.some(active) ? "on" : !adminView && active(CLIENTS) ? "on-phone" : "";
   const link = (n: Item) => (
     <Link key={n.href} href={n.href} className={n === CLIENTS ? "clients-link" : undefined} aria-current={active(n) ? "page" : undefined} onClick={() => setOpen(false)}>
@@ -137,8 +140,8 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
             <div className="more-panel" id="more" ref={more}>
               {!adminView && (
                 <div className="more-links">
-                  <nav aria-label="Өдөр тутмын ажил">{[...(seesBranch ? [BRANCH] : []), ...WORK].map(link)}</nav>
-                  <nav aria-label="Үр дүн, тохиргоо">{[...RESULTS, SETTINGS].map(link)}</nav>
+                  <nav aria-label="Өдөр тутмын ажил">{WORK.map(link)}</nav>
+                  <nav aria-label="Үр дүн, тохиргоо">{[...(seesBranch ? [KPI] : []), ...RESULTS, SETTINGS].map(link)}</nav>
                 </div>
               )}
               <div className="more-me">

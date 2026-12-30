@@ -2,99 +2,189 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { AgentResults, branchReport } from "@/lib/branches";
+import { addUp, concerns, NOTHING, ranked, scoreOf, type Numbers } from "@/lib/branchScore";
 import { moneyShort } from "@/lib/format";
-import { DEAL_LABEL, formatPrice } from "@/lib/postText";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
+import { Face } from "../ui";
 import { useLoad } from "../useLoad";
+import { commission, Listings, monthName, type Branch } from "./pieces";
 
-type Data = Awaited<ReturnType<typeof branchReport>>;
-type Count = Exclude<keyof AgentResults, "id" | "name" | "commission" | "commissionUsd">;
-const COUNTS: { key: Count; label: string }[] = [
+type Metric = "score" | "commission" | "deals" | "viewings";
+const METRICS: { key: Metric; label: string; text: (n: number) => string }[] = [
+  { key: "score", label: "Нийт оноо", text: (n) => `${n} оноо` },
+  { key: "commission", label: "Шимтгэл", text: (n) => moneyShort(Math.round(n)) },
+  { key: "deals", label: "Гэрээ", text: (n) => `${n} гэрээ` },
+  { key: "viewings", label: "Үзлэг", text: (n) => `${n} үзлэг` },
+];
+const COLUMNS: { key: Exclude<keyof Numbers, "commission" | "commissionUsd">; label: string }[] = [
   { key: "deals", label: "Гэрээ" },
   { key: "viewings", label: "Болсон үзлэг" },
-  { key: "newListings", label: "Шинэ зар" },
-  { key: "newClients", label: "Шинэ үйлчлүүлэгч" },
+  { key: "listings", label: "Шинэ зар" },
+  { key: "clients", label: "Шинэ үйлчлүүлэгч" },
   { key: "shares", label: "Группт тавьсан" },
-  { key: "activeListings", label: "Идэвхтэй зар" },
 ];
+const FEW = 6;
 
-// Brokers only: how each agent of the branch is doing, and everything the branch has for sale or rent.
+// Brokers only: who is doing best, who needs a call, and everything the branch has for sale or rent.
 export default function BranchPage() {
-  const { data, err } = useLoad<Data>("/api/branch");
-  const [period, setPeriod] = useState<"month" | "quarter">("month");
-
+  const { data, err } = useLoad<Branch>("/api/branch");
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
-  if (!data) return <Loading rows={3} />;
+  return data ? <Dashboard data={data} /> : <Loading rows={3} />;
+}
 
-  const agents = data[period];
-  const total = (key: Exclude<keyof AgentResults, "id" | "name">) => agents.reduce((s, a) => s + a[key], 0);
-  const money = (mnt: number, usd: number) => [mnt || !usd ? moneyShort(Math.round(mnt)) : "", usd ? moneyShort(usd, "USD") : ""].filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join(" + "); // an amount never breaks across lines
+function Dashboard({ data }: { data: Branch }) {
+  const last = data.months.length - 1;
+  const [period, setPeriod] = useState<number | "quarter">(last); // an index into data.months
+  const [metric, setMetric] = useState<Metric>("score");
+  const [all, setAll] = useState(false);
+
+  const now = period === "quarter" || period === last;
+  // The quarter so far: one to three months, ending with this one.
+  const size = period === "quarter" ? ((Number(data.today.slice(5, 7)) - 1) % 3) + 1 : 1;
+  const rows = data.agents.map((a) => {
+    const n = period === "quarter" ? addUp(a.months.slice(-size)) : a.months[period];
+    const before = period === "quarter" ? NOTHING : period === last ? a.lastMonthSoFar : a.months[period - 1];
+    return { ...a, n, before, score: scoreOf(n, size) };
+  });
+  const total = addUp(rows.map((r) => r.n));
+  const before = period === "quarter" ? null : addUp(rows.map((r) => r.before));
+
+  const m = METRICS.find((x) => x.key === metric)!;
+  const of = (r: (typeof rows)[number]) => (metric === "score" ? r.score : r.n[metric]);
+  // Equal on the chosen number: the higher score goes first. Equal scores: the higher commission.
+  const list = ranked(rows, of, (r) => (metric === "score" ? r.n.commission : r.score));
+  const most = Math.max(1, metric === "score" ? 100 : 0, ...list.map((x) => x.value));
+  const winners = ranked(rows, (r) => r.score, (r) => r.n.commission).filter((x) => x.top).map((x) => x.row);
+  const best = winners[0];
+  const when = period === "quarter" ? "Энэ улирал" : monthName(data.months[period]);
+
+  const worries = data.agents
+    .map((a) => ({ a, notes: concerns(a) }))
+    .filter((x) => x.notes.length)
+    .sort((x, y) => (y.a.quietDays ?? 1e6) - (x.a.quietDays ?? 1e6) || y.notes.length - x.notes.length);
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <div>
+    <div className="screen">
+      <section className="band navy branch-top">
+        <div className="band-row">
           <h1>{data.name}</h1>
-          <p className="muted">{agents.length} агент, {data.listings.length} идэвхтэй зар. Үйлчлүүлэгчийн зөвхөн тоо харагдана.</p>
+          <div className="kpi-tabs">
+            {data.months.slice(-3).map((x, i) => {
+              const at = last - 2 + i;
+              return <button key={x} type="button" aria-pressed={period === at} onClick={() => setPeriod(at)}>{monthName(x)}</button>;
+            })}
+            <button type="button" aria-pressed={period === "quarter"} onClick={() => setPeriod("quarter")}>Энэ улирал</button>
+          </div>
         </div>
-        <div className="seg">
-          <button className={period === "month" ? "on" : ""} aria-pressed={period === "month"} onClick={() => setPeriod("month")}>Энэ сар</button>
-          <button className={period === "quarter" ? "on" : ""} aria-pressed={period === "quarter"} onClick={() => setPeriod("quarter")}>Энэ улирал</button>
+        <div className="branch-cols">
+          <div className="branch-best" aria-live="polite">
+            <p>{now ? `${period === "quarter" ? "Энэ улиралд" : `${when}д`} тэргүүлж байна` : `${when}ын шилдэг агент`}</p>
+            {best ? (
+              <>
+                <strong>{winners.map((w) => w.name).join(", ")}</strong>
+                <p><b>{best.score} оноо.</b> {[`${best.n.deals} гэрээ`, `${best.n.viewings} үзлэг`, `${commission(best.n)} шимтгэл`].join(", ")}</p>
+              </>
+            ) : <strong className="none">Одоогоор үр дүн алга</strong>}
+          </div>
+          <dl className="branch-total">
+            <Total label="Шимтгэл" value={commission(total)} now={total.commission} was={before?.commission} text={(n) => moneyShort(Math.round(n))} />
+            <Total label="Гэрээ" value={String(total.deals)} now={total.deals} was={before?.deals} />
+            <Total label="Болсон үзлэг" value={String(total.viewings)} now={total.viewings} was={before?.viewings} />
+            <Total label="Шинэ үйлчлүүлэгч" value={String(total.clients)} now={total.clients} was={before?.clients} />
+          </dl>
         </div>
-      </header>
+        {before && <p className="branch-note">{now ? `Өмнөх сарын мөн үетэй (1-ээс ${Number(data.today.slice(8))}-ны хооронд) харьцуулав.` : "Өмнөх сартай нь харьцуулав."}</p>}
+      </section>
 
-      <div className="extra-stats">
-        <Kpi label="Шимтгэл" value={money(total("commission"), total("commissionUsd"))} />
-        <Kpi label="Гэрээ" value={String(total("deals"))} />
-        <Kpi label="Болсон үзлэг" value={String(total("viewings"))} />
-        <Kpi label="Шинэ үйлчлүүлэгч" value={String(total("newClients"))} />
+      <div className="screen-body branch-body">
+        <section>
+          <h2 className="h2">Агентуудын эрэмбэ</h2>
+          <div className="nl-chips" role="group" aria-label="Юугаар эрэмбэлэх">
+            {METRICS.map((x) => <button key={x.key} type="button" aria-pressed={metric === x.key} onClick={() => setMetric(x.key)}>{x.label}</button>)}
+          </div>
+          {list.length === 0 && <p className="quiet">Энэ салбарт агент алга. Админ «Агентууд» хуудаснаас нэмнэ.</p>}
+          <ol className="rank">
+            {list.map(({ row, value, place, top }) => (
+              <li key={row.id}>
+                <Link href={`/dashboard/branch/${row.id}`} className={top ? "first" : undefined}>
+                  <span className="rank-place">{place}</span>
+                  <Face name={row.name} id={row.id} size={44} />
+                  <span className="rank-who">
+                    <span><strong>{row.name}</strong><b>{m.text(value)}</b></span>
+                    <span className="rank-bar" aria-hidden="true"><i style={{ width: `${(value / most) * 100}%` }} /></span>
+                  </span>
+                  <Icon name="chevron" />
+                </Link>
+              </li>
+            ))}
+          </ol>
+          <p className="quiet">
+            {metric === "score" && "Оноо 100 хүртэл: шимтгэл 35, үзлэг 20, гэрээ 15, шинэ зар 15, групп пост 15. Бүх агентыг ижил зорилтоор бодсон тул агентын өөрийнх нь KPI хуудсан дээрх онооноос зөрж болно. "}
+            {(metric === "score" || metric === "commission") && total.commissionUsd > 0 && "Доллараар авсан шимтгэл эрэмбэд ороогүй."}
+          </p>
+        </section>
+
+        <section>
+          <h2 className="h2">Анхаарах агентууд</h2>
+          <p className="quiet">Өнөөдрийн байдлаар.</p>
+          {worries.length === 0 && <p className="quiet">Бүгд идэвхтэй байна. Хоцорсон ажил алга.</p>}
+          <ul className="worries">
+            {worries.map(({ a, notes }) => (
+              <li key={a.id}>
+                <Face name={a.name} id={a.id} size={44} />
+                <div><Link href={`/dashboard/branch/${a.id}`}>{a.name}</Link>{notes.map((n) => <span key={n}>{n}</span>)}</div>
+                {a.phone && <a className="round soft" href={`tel:${a.phone}`} aria-label={`${a.name} руу залгах`}><Icon name="phone" size={22} /></a>}
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
-      <section className="card">
-        <h2>Агентууд</h2>
-        <div className="qtable-wrap">
-          <table className="qtable branch-table">
-            <caption className="sr-only">Агент бүрийн үзүүлэлт</caption>
-            <thead>
-              <tr><th scope="col">Агент</th><th scope="col">Шимтгэл</th>{COUNTS.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr>
-            </thead>
-            <tbody>
-              {agents.map((a) => (
-                <tr key={a.id}>
-                  <th scope="row">{a.name}</th>
-                  <td>{money(a.commission, a.commissionUsd)}</td>
-                  {COUNTS.map((c) => <td key={c.key}>{a[c.key]}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <div className="page">
+        <section className="card">
+          <h2>{when}, бүх үзүүлэлт</h2>
+          <div className="qtable-wrap">
+            <table className="qtable branch-table">
+              <caption className="sr-only">Агент бүрийн үзүүлэлт, {when}</caption>
+              <thead>
+                <tr><th scope="col">Агент</th><th scope="col">Шимтгэл</th>{COLUMNS.map((c) => <th key={c.key} scope="col">{c.label}</th>)}<th scope="col">Идэвхтэй зар, одоо</th></tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <th scope="row"><Link href={`/dashboard/branch/${r.id}`}>{r.name}</Link></th>
+                    <td>{commission(r.n)}</td>
+                    {COLUMNS.map((c) => <td key={c.key}>{r.n[c.key]}</td>)}
+                    <td>{r.activeListings}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-      <section className="card">
-        <h2>Салбарын идэвхтэй зарууд</h2>
-        {data.listings.length === 0 && <p className="empty-line"><Icon name="building" /> Одоогоор идэвхтэй зар алга.</p>}
-        <ul className="agent-rows">
-          {data.listings.map((l) => (
-            <li key={l.id}>
-              <div>
-                <strong>{l.title}</strong>
-                <span className="muted">
-                  {[DEAL_LABEL[l.dealType], formatPrice(l.price, l.currency), l.rooms !== null && `${l.rooms} өрөө`, l.areaSqm !== null && `${l.areaSqm} м²`, l.district, l.address].filter(Boolean).join(" · ")}
-                </span>
-                <span className="muted small">{l.agentName}</span>
-              </div>
-              <Link href={`/p/${l.id}`} target="_blank" className="btn-sm">Зар үзэх</Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <section className="card">
+          <h2>Салбарын идэвхтэй зарууд, {data.listings.length}</h2>
+          {data.listings.length === 0 && <p className="empty-line"><Icon name="building" /> Одоогоор идэвхтэй зар алга.</p>}
+          <Listings listings={all ? data.listings : data.listings.slice(0, FEW)} withAgent />
+          {!all && data.listings.length > FEW && <button type="button" className="pill soft" onClick={() => setAll(true)}>Бүх {data.listings.length} зарыг харах</button>}
+        </section>
+        <p className="quiet">Үйлчлүүлэгчийн зөвхөн тоо харагдана. Нэр, утас нь агентад нь л харагдана.</p>
+      </div>
     </div>
   );
 }
 
-function Kpi({ label, value }: { label: string; value: string }) {
-  return <div className="kpi"><span className="kpi-label">{label}</span><strong>{value}</strong></div>;
+function Total({ label, value, now, was, text = String }: { label: string; value: string; now: number; was?: number; text?: (n: number) => string }) {
+  const diff = was === undefined ? 0 : now - was;
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <strong>{value}</strong>
+        {was !== undefined && <span className={diff > 0 ? "up" : undefined}>{diff === 0 ? "Өөрчлөлтгүй" : `${text(Math.abs(diff))} ${diff > 0 ? "илүү" : "дутуу"}`}</span>}
+      </dd>
+    </div>
+  );
 }
