@@ -65,10 +65,9 @@ function Dashboard({ data }: { data: Branch }) {
     .sort((x, y) => (y.a.quietDays ?? 1e6) - (x.a.quietDays ?? 1e6) || y.notes.length - x.notes.length);
 
   return (
-    <div className="screen">
-      <section className="band navy branch-top">
-        <div className="band-row">
-          <h1>{data.name}</h1>
+    <div className="page branch">
+        <header className="page-head">
+          <div><h1>{data.name}</h1></div>
           <div className="kpi-tabs">
             {data.months.slice(-3).map((x, i) => {
               const at = last - 2 + i;
@@ -76,9 +75,11 @@ function Dashboard({ data }: { data: Branch }) {
             })}
             <button type="button" aria-pressed={period === "quarter"} onClick={() => setPeriod("quarter")}>Энэ улирал</button>
           </div>
-        </div>
+        </header>
         <div className="branch-cols">
-          <div className="branch-best" aria-live="polite">
+          <section className="card branch-best" aria-live="polite">
+            {best && <Face name={best.name} id={best.id} size={72} />}
+            <div>
             <p>{now ? `${period === "quarter" ? "Энэ улиралд" : `${when}д`} тэргүүлж байна` : `${when}ын шилдэг агент`}</p>
             {best ? (
               <>
@@ -86,7 +87,8 @@ function Dashboard({ data }: { data: Branch }) {
                 <p><b>{best.score} оноо.</b> {[`${best.n.deals} гэрээ`, `${best.n.viewings} үзлэг`, `${commission(best.n)} шимтгэл`].join(", ")}</p>
               </>
             ) : <strong className="none">Одоогоор үр дүн алга</strong>}
-          </div>
+            </div>
+          </section>
           <dl className="branch-total">
             <Total label="Шимтгэл" value={commission(total)} now={total.commission} was={before?.commission} text={(n) => moneyShort(Math.round(n))} />
             <Total label="Гэрээ" value={String(total.deals)} now={total.deals} was={before?.deals} />
@@ -95,10 +97,9 @@ function Dashboard({ data }: { data: Branch }) {
           </dl>
         </div>
         {before && <p className="branch-note">{now ? `Өмнөх сарын мөн үетэй (1-ээс ${Number(data.today.slice(8))}-ны хооронд) харьцуулав.` : "Өмнөх сартай нь харьцуулав."}</p>}
-      </section>
 
-      <div className="screen-body branch-body">
-        <section>
+      <div className="branch-body">
+        <section className="card">
           <h2 className="h2">Агентуудын эрэмбэ</h2>
           <div className="nl-chips" role="group" aria-label="Юугаар эрэмбэлэх">
             {METRICS.map((x) => <button key={x.key} type="button" aria-pressed={metric === x.key} onClick={() => setMetric(x.key)}>{x.label}</button>)}
@@ -125,7 +126,7 @@ function Dashboard({ data }: { data: Branch }) {
           </p>
         </section>
 
-        <section>
+        <section className="card">
           <h2 className="h2">Анхаарах агентууд</h2>
           <p className="quiet">Өнөөдрийн байдлаар.</p>
           {worries.length === 0 && <p className="quiet">Бүгд идэвхтэй байна. Хоцорсон ажил алга.</p>}
@@ -141,7 +142,6 @@ function Dashboard({ data }: { data: Branch }) {
         </section>
       </div>
 
-      <div className="page">
         <section className="card">
           <h2>{when}, бүх үзүүлэлт</h2>
           <div className="qtable-wrap">
@@ -171,7 +171,6 @@ function Dashboard({ data }: { data: Branch }) {
           {!all && data.listings.length > FEW && <button type="button" className="pill soft" onClick={() => setAll(true)}>Бүх {data.listings.length} зарыг харах</button>}
         </section>
         <p className="quiet">Үйлчлүүлэгчийн зөвхөн тоо харагдана. Нэр, утас нь агентад нь л харагдана.</p>
-      </div>
     </div>
   );
 }
