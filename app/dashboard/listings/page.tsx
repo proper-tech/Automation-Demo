@@ -11,7 +11,6 @@ import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { LIMITS } from "@/lib/limits";
 import { AnimatePresence, motion } from "motion/react";
-import { SwapIcon } from "../motion";
 import { Select } from "../../components/Select";
 
 type SortKey = "updated" | "priceAsc" | "priceDesc" | "area";
@@ -35,7 +34,7 @@ function sortListings(list: Listing[], key: SortKey) {
 const FILTERS: { key: Status | "all"; label: string }[] = [
   { key: "all", label: "Бүгд" },
   { key: "draft", label: "Ноорог" },
-  { key: "ready", label: "Хүлээгдэж буй" },
+  { key: "ready", label: STATUS_LABEL.ready },
   { key: "posted", label: "Facebook-т гарсан" },
   { key: "sold", label: "Зарагдсан" },
 ];
@@ -50,7 +49,6 @@ export default function ListingsPage() {
   const [toast, setToast] = useState("");
   const [selling, setSelling] = useState<Listing | null>(null);
   const [sort, setSort] = useState<SortKey>("updated");
-  const [copiedId, setCopiedId] = useState("");
   // Set after the listing form saves: ?sent=<id> (just published) or ?saved=<id> (edits or a draft).
   const [justSaved, setJustSaved] = useState<{ id: string; sent: boolean } | null>(null);
 
@@ -125,8 +123,6 @@ export default function ListingsPage() {
     const url = `${window.location.origin}/p/${l.id}`;
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedId(l.id);
-      setTimeout(() => setCopiedId((x) => (x === l.id ? "" : x)), 2000);
       flash("Холбоос хуулагдлаа. Messenger, Viber-ээр үйлчлүүлэгч рүүгээ илгээгээрэй.");
     } catch {
       window.prompt("Энэ холбоосыг хуулна уу:", url);
@@ -276,22 +272,15 @@ export default function ListingsPage() {
                     Дахин зарах
                   </button>
                 )}
-                {/* Expanding buttons: icon only until hovered or focused (labels always show on touch screens). */}
-                <button className="btn ghost sm xbtn" onClick={() => copyLink(l)} aria-label="Үйлчлүүлэгчид илгээх холбоос хуулах">
-                  <SwapIcon name={copiedId === l.id ? "check" : "link"} />
-                  <span className="xbtn-label">{copiedId === l.id ? "Хуулсан" : "Холбоос хуулах"}</span>
-                </button>
-                {l.status !== "sold" && (
-                  <button className="btn ghost sm xbtn" onClick={() => setSelling(l)} aria-label="Зарагдсан гэж тэмдэглэх">
-                    <Icon name="money" size={14} />
-                    <span className="xbtn-label">Зарагдсан</span>
-                  </button>
-                )}
                 <details className="more-menu">
                   <summary>Бусад</summary>
-                  <div className="menu">
+                  <div className="menu" onClick={(e) => { e.currentTarget.closest("details")!.open = false; }}>
+                    <button onClick={() => copyLink(l)}><Icon name="link" size={14} /> Холбоос хуулах</button>
+                    {l.status !== "sold" && (
+                      <button onClick={() => setSelling(l)}><Icon name="money" size={14} /> {l.dealType === "rent" ? "Түрээслэгдсэн" : "Зарагдсан"} гэж тэмдэглэх</button>
+                    )}
                     <Link href={`/dashboard/listings/${l.id}`}><Icon name="edit" size={14} /> Засах</Link>
-                    <a href={`/p/${l.id}`} target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Нийтийн хуудсыг нээх</a>
+                    <a href={`/p/${l.id}`} target="_blank" rel="noreferrer"><Icon name="building" size={14} /> Нийтийн хуудсыг нээх</a>
                     <button onClick={() => duplicate(l)}><Icon name="copy" size={14} /> Хуулбарлах</button>
                     {(l.status === "ready" || l.status === "posted") && (
                       <Link href={`/dashboard/listings/${l.id}/clients`}><Icon name="users" size={14} /> Тохирох үйлчлүүлэгчид</Link>
@@ -395,7 +384,7 @@ function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; ti
       <button className="saved-close" onClick={onClose} aria-label="Хаах">×</button>
       {sent ? (
         <>
-          <h2><Icon name="check" size={22} /> Боллоо. Таны зар нийтлэгдэхээр дараалалд орлоо.</h2>
+          <h2><Icon name="check" size={22} /> Боллоо. Таны зар удахгүй нийтлэгдэнэ.</h2>
           {title && <p className="muted">{title}</p>}
           {people}
           <ol className="journey-steps">
@@ -403,7 +392,6 @@ function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; ti
             <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Facebook, Instagram-д гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 30 минутын дотор.</span></div></li>
             <li><span className="n">3</span><div><strong>Facebook группт тавих</strong><span>Зар тавьдаг группууддаа өөрийн Facebook-ээс тавина. Зураг, текст нь бэлэн.</span></div></li>
           </ol>
-          <p className="warn-line"><Icon name="alert" size={16} /> «Гараар пост» хэсгээс дахин пост хийх хэрэггүй. Нэг зар хоёр удаа гарна.</p>
           <div className="saved-actions">
             <Link href={`/dashboard/listings/${id}/share`} className="btn primary"><Icon name="share" /> Одоо группт тавих</Link>
             <Link href="/dashboard/listings/new" className="btn ghost"><Icon name="plus" /> Дахин шинэ зар оруулах</Link>

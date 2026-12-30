@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Icon, type IconName } from "./Icon";
+import { motion } from "motion/react";
 
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -77,24 +76,5 @@ export function MenuMorph({ open }: { open: boolean }) {
       <motion.line initial={false} x1={3} y1={12} x2={21} y2={12} animate={{ opacity: open ? 0 : 1 }} transition={{ duration: 0.15 }} />
       <motion.line initial={false} animate={open ? { x1: 5, y1: 19, x2: 19, y2: 5 } : { x1: 3, y1: 18, x2: 21, y2: 18 }} transition={t} />
     </svg>
-  );
-}
-
-// Swaps one icon for another with a quick turn-and-scale, e.g. link -> check after copying.
-export function SwapIcon({ name, size = 14 }: { name: IconName; size?: number }) {
-  return (
-    <span className="swap-icon" style={{ width: size, height: size }}>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span
-          key={name}
-          initial={{ opacity: 0, scale: 0.4, rotate: -90 }}
-          animate={{ opacity: 1, scale: 1, rotate: 0 }}
-          exit={{ opacity: 0, scale: 0.4, rotate: 90 }}
-          transition={{ type: "spring", stiffness: 500, damping: 30 }}
-        >
-          <Icon name={name} size={size} />
-        </motion.span>
-      </AnimatePresence>
-    </span>
   );
 }

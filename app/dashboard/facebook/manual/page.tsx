@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTH_ERRORS } from "@/lib/authErrors";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgent } from "../../AgentContext";
@@ -27,15 +28,6 @@ type Result = { pageName: string; ok: boolean; text: string; url?: string };
 type AuthConfig = { configured: boolean };
 
 const TOKEN_KEY = "fbpp.userToken";
-
-const AUTH_ERRORS: Record<string, string> = {
-  not_configured: "Facebook холболт бэлэн болоогүй байна. Админд хандана уу.",
-  denied: "Та Facebook дээр зөвшөөрөл өгөөгүй тул холбогдсонгүй.",
-  state: "Нэвтрэлт баталгаажсангүй (хугацаа дууссан байж магадгүй). Дахин оролдоно уу.",
-  exchange:
-    "Facebook-ээс токен авч чадсангүй. Дахин оролдоод болохгүй бол админд хандана уу.",
-  facebook: "Facebook нэвтрэлтийн үед алдаа гарлаа. Дахин оролдоно уу.",
-};
 
 async function api<T>(url: string, init: RequestInit): Promise<T> {
   const res = await fetch(url, init);

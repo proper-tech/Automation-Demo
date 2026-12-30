@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Listing } from "@/lib/listings";
 import { dateTime, moneyShort } from "@/lib/format";
-import { buildPostText } from "@/lib/postText";
+import { buildPostText, STATUS_LABEL } from "@/lib/postText";
 import type { Group, Share } from "@/lib/sharing";
 import { Robot } from "../../components/Robot";
 import { useAgent } from "../AgentContext";
@@ -86,9 +86,9 @@ export default function FacebookPage() {
         <div className="band-row">
           <div>
             <h1>{!cards.length ? "Зараа оруулбал би Facebook-т тавина" : out.length ? `${out.length} зар тань Facebook-т байна` : "Зар тань Facebook-т гарах гэж байна"}</h1>
-            <p>{queue.length ? `Дахиад ${queue.length} зар дараалалд байна. Би өөрөө тавина.` : "«Нийтлэх» дарсан зарыг би өөрөө тавина."}</p>
+            <p>{queue.length ? `Дахиад ${queue.length} зар удахгүй нийтлэгдэнэ. Би өөрөө тавина.` : "«Нийтлэх» дарсан зарыг би өөрөө тавина."}</p>
           </div>
-          <Link className="band-link" href="/dashboard/facebook/manual"><Icon name="edit" size={20} /> Зараас бусад пост бичих</Link>
+          {agent?.role === "admin" && <Link className="band-link" href="/dashboard/facebook/manual"><Icon name="edit" size={20} /> Зараас бусад пост бичих</Link>}
         </div>
       </section>
       {!l ? (
@@ -105,7 +105,7 @@ export default function FacebookPage() {
                 <span>
                   <strong>{x.title}</strong>
                   <span>{moneyShort(x.price, x.currency)}</span>
-                  <small><Icon name={x.status === "ready" ? "clock" : "check"} size={18} /> {x.status === "ready" ? "Дараалалд" : x.postedAt ? dateTime(x.postedAt) : "Нийтэлсэн"}</small>
+                  <small><Icon name={x.status === "ready" ? "clock" : "check"} size={18} /> {x.status === "ready" ? STATUS_LABEL.ready : x.postedAt ? dateTime(x.postedAt) : "Нийтэлсэн"}</small>
                 </span>
               </button>
             ))}

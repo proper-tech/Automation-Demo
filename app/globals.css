@@ -602,17 +602,7 @@ button:not(:disabled):active, .btn:active, .btn-sm:active { transform: scale(.96
 .tab-pill { position: absolute; inset: 0; z-index: -1; border-radius: 7px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
 
 /* 7. Icon swap (link -> check) */
-.swap-icon { display: inline-grid; place-items: center; flex-shrink: 0; }
-.swap-icon > span { grid-area: 1 / 1; display: grid; }
 
-/* 8. Expanding buttons: icon only until hover or keyboard focus. Touch screens always show the label. */
-.xbtn, .btn.sm.xbtn { display: inline-flex; align-items: center; gap: 0; }
-.xbtn-label {
-  display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
-  transition: max-width .3s var(--ease-out), opacity .2s, margin-left .3s var(--ease-out);
-}
-.xbtn:hover .xbtn-label, .xbtn:focus-visible .xbtn-label { max-width: 120px; opacity: 1; margin-left: 6px; }
-@media (hover: none) { .xbtn-label { max-width: none; opacity: 1; margin-left: 6px; } }
 
 
 /* 9. Wizard steps slide in from the side you're heading to */
@@ -678,7 +668,6 @@ body { font-size: 18px; }
 .publish-explain ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
 .savebar button.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 /* Listing cards: always show button words, icons alone are guesswork for many agents. */
-.lactions .xbtn-label { max-width: none; opacity: 1; margin-left: 4px; }
 /* Phones: the action sits under the text it belongs to, in the same column. */
 @media (max-width: 560px) {
   .agenda li { flex-wrap: wrap; }
@@ -981,8 +970,6 @@ input[type="tel"] { width: 100%; font: inherit; color: var(--text); border: 1px 
 /* Listing cards: the next step fills its own row, the rest line up underneath. */
 .lactions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px; border-top: 0; }
 .lactions > * { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
-.lactions .xbtn > :not(.xbtn-label) { display: none; }
-.lactions .xbtn .xbtn-label { margin-left: 0; }
 .lactions .next { flex-basis: 100%; }
 .lactions .more-menu { margin-left: 0; }
 .lactions .btn.sm { padding-inline: 10px; }
