@@ -1,6 +1,7 @@
 // Listing store for the agent dashboard.
 // Listings are in the "listings" table (lib/db.ts); photos are in lib/uploads.ts.
 import crypto from "crypto";
+import { cancelPost, queuePost } from "./autopostQueue";
 import { type Point, pointOrNull } from "./geo";
 import { LIMITS } from "./limits";
 import { insert, patch as patchRow, query, type Row, toObject, tx } from "./db";
@@ -146,7 +147,11 @@ export async function createListing(ownerId: string, input: ListingInput, images
     createdAt: now,
     updatedAt: now,
   };
-  return fromRow((await insert(query, "listings", listing))!);
+  return tx(async (q) => {
+    const saved = fromRow((await insert(q, "listings", listing))!);
+    if (saved.status === "ready") await queuePost(q, saved.id);
+    return saved;
+  });
 }
 
 export async function updateListing(id: string, patch: ListingInput, images?: string[]) {
@@ -156,10 +161,13 @@ export async function updateListing(id: string, patch: ListingInput, images?: st
     const prev = fromRow(rows[0]);
     const next: Partial<Listing> & { updatedAt: string } = { ...patch, updatedAt: new Date().toISOString() };
     if (images) next.images = images.slice(0, MAX_IMAGES);
+    // An edit form opened before the listing went out still says "ready". Taking that would post it a second time.
+    if (prev.status === "posted" && patch.status === "ready") delete next.status;
     if (patch.status === "posted" && prev.status !== "posted") next.postedAt = next.updatedAt;
     if (patch.status === "sold" && prev.status !== "sold") next.soldAt = next.updatedAt;
     if (patch.status && patch.status !== "sold") next.soldAt = null;
     const saved = fromRow((await patchRow(q, "listings", { id }, next))!);
+    if (saved.status !== prev.status) await (saved.status === "ready" ? queuePost : cancelPost)(q, id);
     return { saved, removed: prev.images.filter((f) => !saved.images.includes(f)) };
   });
   if (!result) return null;

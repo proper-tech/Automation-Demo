@@ -1,6 +1,10 @@
+import { after } from "next/server";
 import { existingUploads } from "@/lib/ai";
+import { autopostLater } from "@/lib/autopost";
 import { checkImages, createListing, listListings, MAX_IMAGES, sanitize, saveImages } from "@/lib/listings";
 import { caller, requireAgent, unauthorized } from "@/lib/session";
+
+export const maxDuration = 60; // posting to Facebook goes on after the answer
 
 // GET /api/listings?status=ready&q=...  → { listings: Listing[] }
 // An agent gets only their own listings. The Facebook automation (Authorization: Bearer
@@ -45,6 +49,7 @@ export async function POST(req: Request) {
     const uploaded = await existingUploads(fields.images);
     const images = [...uploaded, ...(await saveImages(files))].slice(0, MAX_IMAGES);
     const listing = await createListing(agent.id, input, images);
+    if (listing.status === "ready") after(autopostLater({ listingId: listing.id }));
     return Response.json({ listing }, { status: 201 });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

@@ -18,7 +18,7 @@ const PROPERTY_TAG: Record<Listing["propertyType"], string> = {
   commercial: "#үйлчилгээнийталбай",
 };
 
-// Plain words for agents. "ready" means the automation (n8n) will publish it on its next run.
+// Plain words for agents. "ready" means it is waiting to be posted (lib/autopost.ts).
 export const STATUS_LABEL: Record<Listing["status"], string> = {
   draft: "Ноорог",
   ready: "Удахгүй нийтлэгдэнэ",

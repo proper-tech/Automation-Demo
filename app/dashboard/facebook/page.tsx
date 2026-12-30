@@ -14,6 +14,7 @@ import { Loading } from "../Loading";
 import { WhoSuits } from "../listings/WhoSuits";
 import { ReminderSetting } from "../ShareReminder";
 import { Face, Photo } from "../ui";
+import { PagePicker, queueLabel, QueueStatus, useAutopost } from "./Autopost";
 
 type Comment = { id: string; message: string; at: string | null; author: string | null };
 type FbPost = { id: string; message: string; at: string | null; url: string | null; likes: number | null; commentCount: number | null; comments: Comment[] };
@@ -38,12 +39,19 @@ export default function FacebookPage() {
   // null while it loads; "none": no Page connected; "failed": Facebook did not answer.
   const [posts, setPosts] = useState<FbPost[] | "none" | "failed" | null>(null);
 
+  const loadListings = () => api<{ listings: Listing[] }>("/api/listings").then((d) => setListings(d.listings));
+  const { data: autopost, load: loadAutopost } = useAutopost();
+  // A listing that is no longer in the queue has gone out since the list was read.
+  useEffect(() => {
+    if (autopost && listings?.some((x) => x.status === "ready" && !postOf(x.id))) loadListings().catch(() => undefined);
+  }, [autopost]);
+  const postOf = (listingId: string) => autopost?.posts.find((p) => p.listingId === listingId);
+
   useEffect(() => {
     const isNew = new URLSearchParams(window.location.search).get("new") ?? "";
     setFresh(isNew);
     setPicked(isNew);
-    api<{ listings: Listing[] }>("/api/listings")
-      .then((d) => setListings(d.listings))
+    loadListings()
       .catch((e) => setErr(e instanceof TypeError ? "Ачаалж чадсангүй. Интернэтээ шалгаад дахин нээнэ үү." : (e as Error).message));
     api<{ pages: { id: string }[] }>("/api/bot/pages")
       .then(async ({ pages }) => {
@@ -73,6 +81,8 @@ export default function FacebookPage() {
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
   if (!listings) return <Loading rows={3} />;
 
+  const stuck = queue.filter((x) => ["blocked", "cancelled"].includes(postOf(x.id)?.state ?? "")).length;
+  const waiting = queue.length - stuck;
   const post = l && Array.isArray(posts) ? findPost(posts, l) : undefined;
   const link = l?.pagePostUrl || post?.url;
   const shared = sharing?.id === id ? sharing : null;
@@ -86,9 +96,12 @@ export default function FacebookPage() {
         <div className="band-row">
           <div>
             <h1>{!cards.length ? "Зараа оруулбал би Facebook-т тавина" : out.length ? `${out.length} зар тань Facebook-т байна` : "Зар тань Facebook-т гарах гэж байна"}</h1>
-            <p>{queue.length ? `Дахиад ${queue.length} зар дараалалд байна. Би өөрөө тавина.` : "«Нийтлэх» дарсан зарыг би өөрөө тавина."}</p>
+            <p>{stuck ? `${stuck} зар гараагүй байна. Доороос шалтгааныг нь харна уу.` : waiting ? `Дахиад ${waiting} зар дараалалд байна. Би өөрөө тавина.` : "«Нийтлэх» дарсан зарыг би өөрөө тавина."}</p>
           </div>
-          <Link className="band-link" href="/dashboard/facebook/manual"><Icon name="edit" size={20} /> Зараас бусад пост бичих</Link>
+          <div className="band-side">
+            {autopost && <PagePicker autopost={autopost} onChange={loadAutopost} />}
+            <Link className="band-link" href="/dashboard/facebook/manual"><Icon name="edit" size={20} /> Зараас бусад пост бичих</Link>
+          </div>
         </div>
       </section>
       {!l ? (
@@ -105,15 +118,16 @@ export default function FacebookPage() {
                 <span>
                   <strong>{x.title}</strong>
                   <span>{moneyShort(x.price, x.currency)}</span>
-                  <small><Icon name={x.status === "ready" ? "clock" : "check"} size={18} /> {x.status === "ready" ? "Дараалалд" : x.postedAt ? dateTime(x.postedAt) : "Нийтэлсэн"}</small>
+                  <small><Icon name={x.status === "ready" ? "clock" : "check"} size={18} /> {x.status === "ready" ? (autopost ? queueLabel(postOf(x.id)) : "Дараалалд") : x.postedAt ? dateTime(x.postedAt) : "Нийтэлсэн"}</small>
                 </span>
               </button>
             ))}
           </div>
+          {l.status === "ready" && autopost && <QueueStatus key={l.id} listingId={l.id} autopost={autopost} onChange={loadAutopost} />}
           <WhoSuits id={l.id} />
           <div className="post-cols">
             <article className="fb-post">
-              <header><Face name={agent?.name ?? "А"} size={44} /><p><strong>{agent?.name}</strong>{l.status === "ready" ? "Удахгүй гарна" : l.postedAt ? dateTime(l.postedAt) : ""}</p></header>
+              <header><Face name={agent?.name ?? "А"} size={44} /><p><strong>{agent?.name}</strong>{l.status === "ready" ? "Хараахан гараагүй" : l.postedAt ? dateTime(l.postedAt) : ""}</p></header>
               <details>
                 <summary><span className="fb-text">{text}</span><b>Бүтнээр нь унших</b></summary>
               </details>

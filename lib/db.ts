@@ -321,6 +321,26 @@ CREATE INDEX IF NOT EXISTS bot_messages_day ON bot_messages (page_id, created_at
 -- The KPI score has five targets (lib/kpi.ts); the first three were here already.
 ALTER TABLE goals ADD COLUMN IF NOT EXISTS viewings integer;
 ALTER TABLE goals ADD COLUMN IF NOT EXISTS shares integer;
+-- The queue that posts listings to the agent's own Page (lib/autopost.ts). sent_at is set while it is unknown
+-- whether Facebook made the post.
+CREATE TABLE IF NOT EXISTS page_posts (
+  listing_id text PRIMARY KEY REFERENCES listings (id) ON DELETE CASCADE,
+  state text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'posting', 'posted', 'blocked', 'cancelled')),
+  reason text NOT NULL DEFAULT '',
+  error text NOT NULL DEFAULT '',
+  attempts integer NOT NULL DEFAULT 0,
+  next_try_at timestamptz NOT NULL DEFAULT now(),
+  claim text,
+  claimed_at timestamptz,
+  page_id text,
+  message text,
+  sent_at timestamptz,
+  post_id text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS page_posts_due ON page_posts (next_try_at) WHERE state IN ('pending', 'posting');
+-- Which connected Page listings go to. Empty: the only one there is.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS autopost_page_id text;
 `;
 
 const DATA_DIR = path.join(process.cwd(), "data");

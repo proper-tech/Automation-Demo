@@ -23,6 +23,7 @@ type Overview = {
   sharing: { goal: number; doneToday: number; groups: number; next: { id: string; title: string; image: string | null; openGroups: number }[] };
   day: DayData;
   waiting: Chat[];
+  stuckPosts: number;
   botOn: boolean;
   score: number;
 };
@@ -46,6 +47,10 @@ function jobsOf(o: Overview, next: ViewingRow | null): Job[] {
     act: c.phone ? call(c.phone) : go(`/dashboard/bot?chat=${c.pageId}.${c.senderId}`, "Чат үзэх"),
     save: (done) => send("/api/bot/handoffs", done ? "DELETE" : "POST", { pageId: c.pageId, senderId: c.senderId, asked: true }),
   }));
+  if (o.stuckPosts > 0) jobs.unshift({
+    id: "stuck-posts", mark: badge("alert"), title: `${o.stuckPosts} зар Facebook-т гараагүй байна`,
+    note: "Танаас нэг зүйл хэрэгтэй. Шалтгааныг нь харна уу.", act: go("/dashboard/facebook", "Харах"),
+  });
   for (const c of o.today.followUps) jobs.push({
     id: `call-${c.id}`,
     mark: <Face name={c.name} id={c.id} size={56} />,
@@ -136,7 +141,7 @@ export default function HomePage() {
               <h1 className="h1">Эхний зараа оруулъя</h1>
               <ol className="first-steps">
                 <li><strong>Зургаа сонгоно</strong>Зураг, дүүрэг, үнэ гурав хангалттай.</li>
-                <li><strong>«Нийтлэх» дарна</strong>Систем Facebook хуудас, Instagram-д өөрөө тавина.</li>
+                <li><strong>«Нийтлэх» дарна</strong>Би таны Facebook хуудсанд өөрөө тавина.</li>
                 <li><strong>Чатботоо асаана</strong>Асуусан хүн бүрд би хариулж, танд дамжуулна.</li>
               </ol>
               <div className="first-go">

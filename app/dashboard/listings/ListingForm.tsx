@@ -259,7 +259,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
     !agent?.phone && "Таны утасны дугаар профайлд алга (Тохиргоо хэсэгт нэмнэ үү)",
   ].filter(Boolean) as string[];
 
-  // "publish": a draft becomes "ready", which the automation picks up and posts to the Page and Instagram.
+  // "publish": a draft becomes "ready", which puts it in the queue for the agent's Facebook Page (lib/autopost.ts).
   // "draft": keep it unpublished. "keep": save edits without touching the status.
   // Agents never post by hand from here: that used to cause double posts next to the automation.
   async function save(mode: "publish" | "draft" | "keep") {
@@ -620,7 +620,7 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
                   <strong>«Нийтлэх» дарахад юу болох вэ?</strong>
                   <ol>
                     <li>Таны зар хадгалагдана.</li>
-                    <li>Систем Facebook хуудас, Instagram-д <b>өөрөө</b> нийтэлнэ. Ихэвчлэн 30 минутын дотор.</li>
+                    <li>Систем таны Facebook хуудсанд <b>өөрөө</b> нийтэлнэ. Ихэвчлэн 1–2 минутын дотор.</li>
                     <li>Та өөр юу ч дарах шаардлагагүй. Гарсан эсэхийг «Миний зарууд» хэсгээс харна.</li>
                   </ol>
                 </div>
@@ -638,8 +638,9 @@ export default function ListingForm({ listing }: { listing?: Listing }) {
               <>
                 {f.status !== "sold" && (
                   <p className="hint">
-                    Энэ зар {f.status === "posted" ? "Facebook-т гарсан" : "удахгүй автоматаар нийтлэгдэнэ"}. Үнээ
-                    өөрчилбөл Facebook дээрх пост өөрөө шинэчлэгдэнэ. Дахин пост хийх хэрэггүй.
+                    {f.status === "posted"
+                      ? "Энэ зар Facebook-т гарсан. Энд хийсэн өөрчлөлт Facebook дээрх постыг солихгүй тул үнээ өөрчилбөл постоо Facebook дээр засна уу."
+                      : "Энэ зар удахгүй автоматаар нийтлэгдэнэ. Дахин пост хийх хэрэггүй."}
                   </p>
                 )}
                 <div className="savebar">

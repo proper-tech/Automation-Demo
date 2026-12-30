@@ -369,7 +369,7 @@ export default function Home() {
 
       {/* Listings are posted by the automation. Posting them here as well puts the same listing up twice. */}
       <div className="note warn-note">
-        <strong>Ихэнх агентад энэ хуудас хэрэггүй.</strong> Зарууд «Нийтлэх» товч дарахад Facebook, Instagram-д
+        <strong>Ихэнх агентад энэ хуудас хэрэггүй.</strong> Зарууд «Нийтлэх» товч дарахад таны Facebook хуудсанд
         автоматаар гардаг. Энд зараа дахин пост хийвэл нэг зар хоёр удаа гарна. Зөвхөн зарын бус мэдээ, зарлал
         оруулахад ашиглана уу.
       </div>

@@ -151,7 +151,7 @@ export default function ListingsPage() {
       <header className="page-head">
         <div>
           <h1>Миний зарууд</h1>
-          <p className="muted wide-only">«Нийтлэх» дарсан зарыг систем Facebook, Instagram-д өөрөө тавина.</p>
+          <p className="muted wide-only">«Нийтлэх» дарсан зарыг систем таны Facebook хуудсанд өөрөө тавина.</p>
         </div>
       </header>
 
@@ -352,7 +352,7 @@ function SoldDialog({
           <small className="muted">{moneyShort(n(price), listing.currency)}</small>
         </label>
         {listing.status === "posted" && (
-          <p className="hint">Facebook, Instagram дээрх пост нь автоматаар устгагдана.</p>
+          <p className="hint">Facebook дээрх пост нь үлдэнэ. Хэрэггүй бол Facebook дээрээс өөрөө устгана уу.</p>
         )}
         <label className="field">
           <span>Таны шимтгэл (%)</span>
@@ -400,7 +400,7 @@ function SavedCard({ id, sent, title, onClose }: { id: string; sent: boolean; ti
           {people}
           <ol className="journey-steps">
             <li className="done"><span className="n"><Icon name="check" size={16} /></span><div><strong>Хадгалагдсан</strong><span>Таны зар системд орсон.</span></div></li>
-            <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Facebook, Instagram-д гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 30 минутын дотор.</span></div></li>
+            <li className="now"><span className="n"><Icon name="clock" size={16} /></span><div><strong>Таны Facebook хуудсанд гарна</strong><span>Систем өөрөө нийтэлнэ, ихэвчлэн 1–2 минутын дотор. <Link href={`/dashboard/facebook?new=${id}`}>Явцыг харах</Link></span></div></li>
             <li><span className="n">3</span><div><strong>Facebook группт тавих</strong><span>Зар тавьдаг группууддаа өөрийн Facebook-ээс тавина. Зураг, текст нь бэлэн.</span></div></li>
           </ol>
           <p className="warn-line"><Icon name="alert" size={16} /> «Гараар пост» хэсгээс дахин пост хийх хэрэггүй. Нэг зар хоёр удаа гарна.</p>

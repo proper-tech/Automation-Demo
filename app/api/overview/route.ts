@@ -1,3 +1,4 @@
+import { countStuck } from "@/lib/autopostQueue";
 import { answersSince, listChats } from "@/lib/chats";
 import { listClients, listViewings } from "@/lib/crm";
 import { commissionSum, soldListings } from "@/lib/insights";
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
   const monthKey = localNow.toISOString().slice(0, 7);
   const yearKey = localNow.toISOString().slice(0, 4);
 
-  const [listings, clients, viewings, groups, shares, answers, chats, pages] = await Promise.all([
+  const [listings, clients, viewings, groups, shares, answers, chats, pages, stuckPosts] = await Promise.all([
     listListings({ ownerId: agent.id }),
     listClients(agent.id),
     listViewings(agent.id),
@@ -31,6 +32,7 @@ export async function GET(req: Request) {
     answersSince(agent.id, dayStart),
     listChats(agent.id),
     listPages(agent.id),
+    countStuck(agent.id),
   ]);
   const { months } = await kpiMonths(agent.id, { listings, clients, viewings, shares }, tz, 1);
   const byId = Object.fromEntries(listings.map((l) => [l.id, l]));
@@ -90,6 +92,7 @@ export async function GET(req: Request) {
       posts: listings.filter((l) => l.postedAt && t(l.postedAt) >= dayStart).map((l) => ({ at: l.postedAt!, title: l.title })),
     },
     waiting: chats.filter((c) => c.state === "waiting"),
+    stuckPosts,
     botOn: pages.some((p) => p.active),
     score: months[0].score,
     sharing: dailyTask(listings, groups, shares, dayStart),

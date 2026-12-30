@@ -71,7 +71,7 @@ export default function PrivacyPage() {
           <h2>2. Юунд ашигладаг вэ</h2>
           <ul>
             <li>Таны сонгосон хуудсанд таны бичсэн постыг нийтлэх, товлох, устгах.</li>
-            <li>Та зар дээрээ «Нийтлэх» дарахад манай автомат систем (n8n) зарыг нийтэлж, зарагдсан зарын постыг устгах.</li>
+            <li>Та зар дээрээ «Нийтлэх» дарахад зарыг таны холбосон Facebook хуудсанд автоматаар нийтлэх.</li>
             <li>Хуудас руу тань ирсэн мессеж, сэтгэгдэлд таны тохируулсан хариуг илгээх.</li>
             <li>Зар, үйлчлүүлэгч, үзлэгийн бүртгэлийг тань харуулах.</li>
             <li>Үйлчилгээний алдааг засах, аюулгүй байдлыг хангах.</li>
@@ -179,8 +179,8 @@ export default function PrivacyPage() {
           <ul>
             <li>To publish, schedule and delete the posts you write, on the Pages you choose.</li>
             <li>
-              When you press “Нийтлэх” (Publish) on a listing, our automation service (n8n) publishes it, and deletes the
-              post once the property is sold.
+              When you press “Нийтлэх” (Publish) on a listing, we publish it automatically on the Facebook Page you
+              connected.
             </li>
             <li>To send the replies you set up to messages and comments your Page receives.</li>
             <li>To show you your listings, clients and appointments.</li>

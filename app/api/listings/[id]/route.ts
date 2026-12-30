@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { existingUploads } from "@/lib/ai";
+import { autopostLater } from "@/lib/autopost";
 import {
   checkImages,
   createListing,
@@ -10,6 +12,8 @@ import {
   updateListing,
 } from "@/lib/listings";
 import { caller, requireAgent, unauthorized } from "@/lib/session";
+
+export const maxDuration = 60; // posting to Facebook goes on after the answer
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -71,6 +75,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       return Response.json({ error: "Гарчиг оруулна уу" }, { status: 400 });
     }
     const listing = await updateListing(id, patch, images);
+    if (listing?.status === "ready" && current.status !== "ready") after(autopostLater({ listingId: id }));
     return listing ? Response.json({ listing }) : notFound();
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

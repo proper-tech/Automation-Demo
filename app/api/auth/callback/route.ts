@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   appCredentials,
   exchangeCode,
@@ -7,11 +7,14 @@ import {
   redirectUri,
   STATE_COOKIE,
 } from "@/lib/auth";
+import { autopostLater } from "@/lib/autopost";
+import { requeueAfterConnect } from "@/lib/autopostQueue";
 import { syncAgentPages } from "@/lib/fbPages";
 import { graphGet } from "@/lib/graph";
 import { currentAgent } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // listings that waited for this go out after the answer
 
 const NEXT_COOKIE = "fbpp_oauth_next";
 
@@ -79,15 +82,20 @@ export async function GET(req: NextRequest) {
         if (agent) {
           await rememberPages(agent.id, token);
           stored = true;
+          await requeueAfterConnect(agent.id);
+          after(autopostLater({ ownerId: agent.id }));
         }
       } catch (err) {
         console.error("[auth] could not store Pages for the chatbot:", err);
       }
     }
 
-    // Started from the chatbot page? Go back there.
-    const toBot = req.cookies.get(NEXT_COOKIE)?.value === "bot";
-    const target = toBot ? `/dashboard/bot/settings?connected=${stored ? "1" : "0"}` : "/dashboard/facebook/manual?auth=ok";
+    // Go back to the page it was started from.
+    const next = req.cookies.get(NEXT_COOKIE)?.value;
+    const target =
+      next === "bot" ? `/dashboard/bot/settings?connected=${stored ? "1" : "0"}`
+      : next === "facebook" ? `/dashboard/facebook?connected=${stored ? "1" : "0"}`
+      : "/dashboard/facebook/manual?auth=ok";
     const res = NextResponse.redirect(new URL(target, req.url));
     res.cookies.delete(STATE_COOKIE);
     res.cookies.delete(NEXT_COOKIE);
