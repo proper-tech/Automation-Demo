@@ -18,9 +18,10 @@ export async function GET(req: NextRequest) {
     path: "/",
     maxAge: 600,
   });
-  // ?next=bot → return to the chatbot page after Facebook
-  if (req.nextUrl.searchParams.get("next") === "bot") {
-    res.cookies.set("fbpp_oauth_next", "bot", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600 });
+  // ?next=bot or ?next=facebook → return to that page after Facebook
+  const next = req.nextUrl.searchParams.get("next");
+  if (next === "bot" || next === "facebook") {
+    res.cookies.set("fbpp_oauth_next", next, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600 });
   } else {
     res.cookies.delete("fbpp_oauth_next");
   }

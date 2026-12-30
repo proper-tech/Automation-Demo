@@ -52,6 +52,11 @@ async function shrink(buf: Buffer, type: string): Promise<Buffer> {
 export const cardImage = (buf: Buffer) =>
   sharp(buf).resize({ width: 800, height: 419, fit: "cover" }).flatten({ background: "#ffffff" }).jpeg({ quality: 82 }).toBuffer().catch(() => null);
 
+// Facebook does not take WebP, and large PNGs come out blurry, so everything goes there as JPEG.
+export async function facebookPhoto(name: string, buf: Buffer): Promise<Buffer> {
+  return name.endsWith(".jpg") ? buf : sharp(buf).flatten({ background: "#ffffff" }).jpeg({ quality: 88 }).toBuffer();
+}
+
 export async function putUpload(name: string, type: string, data: Buffer) {
   await query(`INSERT INTO uploads (name, content_type, data) VALUES ($1, $2, $3)`, [name, type, data]);
 }
