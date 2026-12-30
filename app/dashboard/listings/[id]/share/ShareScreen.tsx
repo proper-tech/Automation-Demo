@@ -87,6 +87,8 @@ export default function ShareScreen({ listing, text }: { listing: ListingInfo; t
         </div>
       </header>
 
+      {listing.id.startsWith("demo-") && <p className="note warn-note">Энэ бол жишээ зар. Бодит Facebook группт бүү тавиарай.</p>}
+
       {!listing.active && (
         <p className="note err-note">
           Энэ зар идэвхгүй байна. {listing.status === "draft" ? "Эхлээд «Нийтлэх» дарна уу." : "Зарагдсан зарыг тавих шаардлагагүй."}

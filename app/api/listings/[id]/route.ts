@@ -9,6 +9,7 @@ import {
   saveImages,
   updateListing,
 } from "@/lib/listings";
+import { isSample } from "@/lib/samples";
 import { caller, requireAgent, unauthorized } from "@/lib/session";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -20,7 +21,7 @@ async function visible(req: Request, id: string) {
   const who = await caller(req);
   if (!who) return { who: null, listing: null };
   const listing = await getListing(id);
-  if (!listing || (who.agent && listing.ownerId !== who.agent.id)) return { who, listing: null };
+  if (!listing || (who.agent ? listing.ownerId !== who.agent.id : isSample(id))) return { who, listing: null };
   return { who, listing };
 }
 

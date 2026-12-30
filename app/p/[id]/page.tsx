@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { getListing } from "@/lib/listings";
 import { DEAL_LABEL, formatPrice, PROPERTY_LABEL } from "@/lib/postText";
-import { getAgent } from "@/lib/session";
+import { isSample } from "@/lib/samples";
+import { currentAgent, getAgent } from "@/lib/session";
 import { Icon } from "@/app/dashboard/Icon";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { CountOpen } from "./CountOpen";
@@ -10,6 +11,8 @@ import { CountOpen } from "./CountOpen";
 async function load(id: string) {
   const listing = await getListing(id);
   if (!listing || listing.status === "draft") return null;
+  // Only the agent who loaded the samples can see them.
+  if (isSample(id) && (await currentAgent())?.id !== listing.ownerId) return null;
   return { listing, agent: await getAgent(listing.ownerId) };
 }
 

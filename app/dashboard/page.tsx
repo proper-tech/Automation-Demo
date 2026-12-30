@@ -8,6 +8,7 @@ import { Robot } from "../components/Robot";
 import { Day, hello, type DayData } from "./Day";
 import { Icon, type IconName } from "./Icon";
 import { Loading } from "./Loading";
+import { SampleButton } from "./Samples";
 import { Face, Photo, still } from "./ui";
 
 type ViewingRow = { id: string; at: string; listingId: string; listingTitle: string; listingImage: string | null; listingPlace: string; clientId: string; clientName: string; clientPhone: string };
@@ -142,6 +143,7 @@ export default function HomePage() {
               <div className="first-go">
                 {go("/dashboard/listings/new", "Шинэ зар оруулах")}
                 <Link className="pill soft" href="/dashboard/bot">Чатбот асаах</Link>
+                <SampleButton>Жишээ өгөгдлөөр туршиж үзэх</SampleButton>
               </div>
             </>
           ) : (

@@ -1,5 +1,6 @@
 import { getListing } from "@/lib/listings";
 import { buildPostText } from "@/lib/postText";
+import { isSample } from "@/lib/samples";
 import { caller, getAgent, unauthorized } from "@/lib/session";
 
 // GET /api/listings/{id}/post → ready-to-publish Facebook post for one listing:
@@ -8,7 +9,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const who = await caller(req);
   if (!who) return unauthorized();
   const listing = await getListing((await params).id);
-  if (!listing || (who.agent && listing.ownerId !== who.agent.id)) {
+  if (!listing || (who.agent ? listing.ownerId !== who.agent.id : isSample(listing.id))) {
     return Response.json({ error: "Зар олдсонгүй" }, { status: 404 });
   }
   // Contact details always come from the agent's current profile.

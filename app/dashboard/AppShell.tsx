@@ -11,6 +11,7 @@ import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { Loading } from "./Loading";
 import { NewListing } from "./NewListing";
+import { SampleBar } from "./Samples";
 import { Face } from "./ui";
 import { ReminderWatcher } from "./ShareReminder";
 import "./dashboard.css";
@@ -53,7 +54,7 @@ const ADMIN_NAV: Item[] = [
   { href: "/dashboard/system", label: "Систем", icon: "key" },
 ];
 
-export default function AppShell({ agent, asAgent, children }: { agent: PublicAgent; asAgent: boolean; children: React.ReactNode }) {
+export default function AppShell({ agent, asAgent, samples, children }: { agent: PublicAgent; asAgent: boolean; samples: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const admin = agent.role === "admin";
@@ -168,6 +169,7 @@ export default function AppShell({ agent, asAgent, children }: { agent: PublicAg
           </nav>
         )}
         <div className="main">
+          {!adminView && samples && <SampleBar />}
           {!adminView && <ReminderWatcher />}
           {toAdminHome ? <Loading rows={2} narrow /> : children}
         </div>
