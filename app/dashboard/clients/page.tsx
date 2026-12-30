@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Client, ClientStage } from "@/lib/crm";
@@ -134,7 +133,7 @@ export default function ClientsPage() {
         </div>
       )}
       <p className="muted small hint-line">
-        Санамж: үйлчлүүлэгч дээр дарвал түүнд <Link href="/dashboard/listings">тохирох байрууд</Link> автоматаар гарч ирнэ.
+        Санамж: үйлчлүүлэгч дээр дарвал түүнд тохирох байрууд автоматаар гарч ирнэ.
       </p>
     </div>
   );

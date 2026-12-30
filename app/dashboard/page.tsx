@@ -170,9 +170,9 @@ export default function HomePage() {
             <span className="kpi-peek-house" aria-hidden="true">{Array.from({ length: 20 }, (_, i) => <i key={i} className={i < Math.round(o.score / 5) ? "on" : ""} />)}</span>
             <span>Энэ сарын оноо<strong>{o.score}<small> / 100</small></strong></span>
           </Link>
+          {!empty && <Day data={o.day} botOn={o.botOn} />}
         </aside>
       </div>
-      <Day data={o.day} botOn={o.botOn} />
       {toast && (
         <p className="toast say" role="status">
           <Robot size={40} still /> <span>{toast.text}</span>

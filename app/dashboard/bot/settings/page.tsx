@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { AUTH_ERRORS } from "@/lib/authErrors";
 import { BotConfig, LIMITS, MenuItem, Provider } from "@/lib/botConfig";
 import { Icon, type IconName } from "../../Icon";
 import { Loading } from "../../Loading";
@@ -120,7 +121,13 @@ export default function BotPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const connected = new URLSearchParams(window.location.search).get("connected");
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get("connected");
+    const authError = params.get("auth_error");
+    if (authError) {
+      window.history.replaceState(null, "", window.location.pathname);
+      setMsg({ ok: false, text: AUTH_ERRORS[authError] ?? AUTH_ERRORS.facebook });
+    }
     if (connected) {
       window.history.replaceState(null, "", window.location.pathname);
       setMsg(
