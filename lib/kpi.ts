@@ -6,9 +6,8 @@ import { commissionSum, soldListings } from "./insights";
 import type { Listing } from "./listings";
 import { localDay } from "./period";
 import type { Share } from "./sharing";
-import { KPI, type KpiKey, type Targets } from "./kpiParts";
+import { DEFAULT_TARGETS as DEFAULT, KPI, pointsFor, type KpiKey, type Targets } from "./kpiParts";
 
-const DEFAULT: Targets = { commission: 15_000_000, viewings: 15, deals: 3, listings: 6, shares: 60 };
 const KEYS = KPI.map((k) => k.key);
 
 export type KpiMonth = {
@@ -79,8 +78,7 @@ export async function kpiMonths(
     };
     const parts = Object.fromEntries(KPI.map((k) => {
       const target = byMonth[month][k.key];
-      // Rounded down, so a part is full only when its target is really reached.
-      return [k.key, { value: value[k.key], target, points: Math.floor(k.max * Math.min(1, value[k.key] / target)) }];
+      return [k.key, { value: value[k.key], target, points: pointsFor(k.max, value[k.key], target) }];
     })) as KpiMonth["parts"];
     const sources = new Map<string, number>();
     for (const c of clients) sources.set(c.source || "Тодорхойгүй", (sources.get(c.source || "Тодорхойгүй") ?? 0) + 1);

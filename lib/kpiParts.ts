@@ -10,3 +10,9 @@ export const KPI = [
 
 export type KpiKey = (typeof KPI)[number]["key"];
 export type Targets = Record<KpiKey, number>;
+
+// Used until an agent sets their own, and for everyone alike on the broker's page.
+export const DEFAULT_TARGETS: Targets = { commission: 15_000_000, viewings: 15, deals: 3, listings: 6, shares: 60 };
+
+// Rounded down, so a part is full only when its target is really reached.
+export const pointsFor = (max: number, value: number, target: number) => Math.floor(max * Math.min(1, value / target));
