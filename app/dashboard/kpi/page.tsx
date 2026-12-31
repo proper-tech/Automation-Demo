@@ -36,7 +36,7 @@ export default function KpiPage() {
 function advice(m: KpiMonth, before: KpiMonth | undefined, now: boolean) {
   const change = !before?.score ? "" : m.score === before.score ? "Өмнөх сартай адил оноотой байна. " : `Өмнөх сараас ${Math.abs(m.score - before.score)} оноогоор ${m.score > before.score ? "өссөн" : "буурсан"}. `;
   if (m.score === 100) return `${change}Бүх зорилтоо биелүүлсэн. Сайн байна!`;
-  if (!now) return change || "Хэсэг бүр дээр дарж дэлгэрэнгүйг нь хараарай.";
+  if (!now) return change.trim();
   const open = KPI.filter((k) => k.key !== "commission" && m.parts[k.key].points < k.max)
     .map((k) => ({ k, left: m.parts[k.key].target - m.parts[k.key].value, gain: k.max - m.parts[k.key].points }))
     .sort((a, b) => a.left / a.gain - b.left / b.gain)[0];
@@ -57,7 +57,7 @@ function Score({ data, reload }: { data: Data; reload: () => Promise<void> }) {
     let raf = 0;
     const start = performance.now();
     const step = (t: number) => {
-      const x = Math.min(1, Math.max(0, (t - start) / 1200));
+      const x = Math.min(1, Math.max(0, (t - start) / 1900));
       setP(1 - (1 - x) ** 2);
       if (x < 1) raf = requestAnimationFrame(step);
     };
@@ -65,20 +65,25 @@ function Score({ data, reload }: { data: Data; reload: () => Promise<void> }) {
     return () => cancelAnimationFrame(raf);
   }, [m]);
 
-  const lit = (k: KpiKey) => Math.round(m.parts[k].points * p);
+  // The lights come on one by one, from the ground up.
+  const on = Math.round(m.score * p);
+  const lit = (k: KpiKey) => {
+    const below = KPI.slice(KPI.findIndex((q) => q.key === k) + 1).reduce((n, q) => n + m.parts[q.key].points, 0);
+    return Math.min(m.parts[k].points, Math.max(0, on - below));
+  };
   const chosen = part && KPI.find((k) => k.key === part)!;
   const x = part && m.parts[part];
   const tip = chosen && x
     ? x.value >= x.target ? `${chosen.label}: зорилтоо биелүүлсэн. Сайн байна!`
       : `${chosen.label}: зорилтод хүрэхэд ${show(chosen.key, x.target - x.value)} ${chosen.unit} дутуу${now ? " байна" : " байсан"}.`
-    : advice(m, recent[at - 1] ?? data.months.at(-4), now);
+    : `${advice(m, recent[at - 1] ?? data.months.at(-4), now)} Цонх бүр нэг оноо, дарж үзээрэй.`;
 
   return (
     <>
       <div className="kpi-cols">
         <div className="glass">
           <h1>{monthNo(m.month)}-р сарын оноо</h1>
-          <p className="kpi-score" aria-label={`${m.score} оноо, 100-аас`}>{KPI.reduce((s, k) => s + lit(k.key), 0)}</p>
+          <p className="kpi-score" aria-label={`${m.score} оноо, 100-аас`}>{on}</p>
           <div className="kpi-months">
             {recent.map((r, i) => (
               <button key={r.month} type="button" aria-pressed={i === at} onClick={() => { setAt(i); setPart(null); setP(0); }}>
@@ -88,10 +93,10 @@ function Score({ data, reload }: { data: Data; reload: () => Promise<void> }) {
           </div>
           <div className="speaks"><Robot size={84} /><p className="bubble-say" aria-live="polite">{tip}</p></div>
         </div>
-        <Tower lit={lit} full={m.score === 100 && p === 1} part={part} onPick={(k) => setPart(part === k ? null : k)}>
+        <Tower key={m.month} m={m} now={now} lit={lit} full={m.score === 100 && p === 1} part={part} onPart={setPart}>
           {(k) => (
             <>
-              <strong>{k.label}, {lit(k.key)}/{k.max}{lit(k.key) === k.max && <i className="full"><Icon name="check" size={18} /></i>}</strong>
+              <strong>{k.label}, {m.parts[k.key].points}/{k.max}{m.parts[k.key].points === k.max && <i className="full"><Icon name="check" size={18} /></i>}</strong>
               <small>{show(k.key, m.parts[k.key].value)} / {show(k.key, m.parts[k.key].target)}</small>
             </>
           )}
