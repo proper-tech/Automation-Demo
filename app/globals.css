@@ -967,9 +967,10 @@ input[type="tel"] { width: 100%; font: inherit; color: var(--text); border: 1px 
 
 .toast .link { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; min-height: 0; padding: 4px; }
 
-.listing-tools .tabs { margin-right: 100%; flex: none; }
-.listing-tools .search { order: 1; }
-.listing-tools .sortsel { order: 2; }
+/* Search comes first on the page, across the full width. */
+.page-search { margin-bottom: 16px; }
+.page-search input[type="text"] { min-height: 54px; }
+.listing-tools .sortsel { margin-left: auto; }
 
 /* Listing cards: the next step fills its own row, the rest line up underneath. */
 .lactions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px; border-top: 0; }
@@ -995,10 +996,9 @@ input[type="tel"] { width: 100%; font: inherit; color: var(--text); border: 1px 
   .page-head h1 { font-size: 27px; }
 
   /* Filters and stages scroll sideways in one row instead of stacking up. */
-  .listing-tools .tabs { display: flex; margin-right: 0; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+  .listing-tools .tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
   .listing-tools .tab { flex: none; }
-  .listing-tools .search { order: 1; min-width: 0; flex: 1 1 100%; }
-  .listing-tools .sortsel { order: 2; }
+  .listing-tools .sortsel { margin-left: 0; }
   .pipeline { display: flex; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
   .pipe { flex: none; }
   .pipe strong { margin-left: 6px; }
