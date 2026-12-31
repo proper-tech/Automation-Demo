@@ -10,10 +10,14 @@ import { DEFAULT_TARGETS as DEFAULT, KPI, pointsFor, type KpiKey, type Targets }
 
 const KEYS = KPI.map((k) => k.key);
 
+// One thing that counted towards a part, oldest first: a deal, a viewing, a listing or a group post.
+export type Earned = { title: string; note: string; at: string; size: number; href: string };
+
 export type KpiMonth = {
   month: string; // "YYYY-MM"
   score: number;
   parts: Record<KpiKey, { value: number; target: number; points: number }>;
+  earned: Record<KpiKey, Earned[]>;
   commissionUsd: number;
   posts: number;
   botClients: number;
@@ -64,17 +68,33 @@ export async function kpiMonths(
   const monthOf = (at: string | null) => (at ? localDay(at, tz).slice(0, 7) : "");
   const sold = soldListings(d.listings);
   const now = Date.now();
+  const listing = new Map(d.listings.map((l) => [l.id, l]));
+  const client = new Map(d.clients.map((c) => [c.id, c]));
+  const place = (id: string) => listing.get(id)?.title || "";
+  const page = (id: string) => (listing.has(id) ? `/dashboard/listings/${id}` : "");
+  const byDate = (list: Earned[]) => list.sort((a, b) => a.at.localeCompare(b.at));
 
   const rows = months.map((month): KpiMonth => {
     const deals = sold.filter((l) => monthOf(l.soldAt) === month);
     const money = commissionSum(deals);
     const clients = d.clients.filter((c) => monthOf(c.createdAt) === month);
+    const sale = (l: Listing, size: number): Earned => ({ title: l.title || "Гарчиггүй зар", note: "", at: l.soldAt!, size, href: page(l.id) });
+    const earned: Record<KpiKey, Earned[]> = {
+      commission: byDate(deals.map((l) => sale(l, commissionSum([l]).mnt)).filter((e) => e.size > 0)),
+      viewings: byDate(d.viewings.filter((v) => v.status === "done" && new Date(v.at).getTime() <= now && monthOf(v.at) === month)
+        .map((v) => ({ title: client.get(v.clientId)?.name || "Үзлэг", note: place(v.listingId), at: v.at, size: 1, href: client.has(v.clientId) ? `/dashboard/clients/${v.clientId}` : page(v.listingId) }))),
+      deals: byDate(deals.map((l) => sale(l, 1))),
+      listings: byDate(d.listings.filter((l) => monthOf(l.createdAt) === month)
+        .map((l) => ({ title: l.title || "Гарчиггүй зар", note: "", at: l.createdAt, size: 1, href: page(l.id) }))),
+      shares: byDate(d.shares.filter((s) => monthOf(s.sharedAt) === month)
+        .map((s) => ({ title: s.groupName, note: place(s.listingId), at: s.sharedAt, size: 1, href: s.postUrl || page(s.listingId) }))),
+    };
     const value: Record<KpiKey, number> = {
       commission: money.mnt,
-      viewings: d.viewings.filter((v) => v.status === "done" && new Date(v.at).getTime() <= now && monthOf(v.at) === month).length,
+      viewings: earned.viewings.length,
       deals: deals.length,
-      listings: d.listings.filter((l) => monthOf(l.createdAt) === month).length,
-      shares: d.shares.filter((s) => monthOf(s.sharedAt) === month).length,
+      listings: earned.listings.length,
+      shares: earned.shares.length,
     };
     const parts = Object.fromEntries(KPI.map((k) => {
       const target = byMonth[month][k.key];
@@ -83,7 +103,7 @@ export async function kpiMonths(
     const sources = new Map<string, number>();
     for (const c of clients) sources.set(c.source || "Тодорхойгүй", (sources.get(c.source || "Тодорхойгүй") ?? 0) + 1);
     return {
-      month, parts,
+      month, parts, earned,
       score: KEYS.reduce((s, k) => s + parts[k].points, 0),
       commissionUsd: money.usd,
       posts: d.listings.filter((l) => monthOf(l.postedAt) === month).length,
