@@ -3,21 +3,24 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { HELP, MASCOT, suggestions } from "@/lib/helpGuide";
+import { HELP, type HelpTopic, MASCOT, suggestions } from "@/lib/helpGuide";
 import type { Role } from "@/lib/session";
 import { Robot } from "../components/Robot";
 import { api, json } from "./bot/api";
 import { Icon } from "./Icon";
+import { type Guide, Roamer } from "./Roamer";
 
 type Line = { me: string } | { ids: string[] } | { err: string };
-const SEEN = "helper.seen";
+const CALM = "helper.calm";
 const KEEP = 30; // lines
 
-// The mascot in the bottom left corner. It explains how the app works and can't do or see anything else (lib/help.ts).
+// The mascot in the bottom right corner. It explains how the app works and can't do or see anything else (lib/help.ts).
 export function Helper({ role }: { role: Role }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const [hint, setHint] = useState(false);
+  const [calm, setCalm] = useState(false); // true: he stays in his button
+  const [out, setOut] = useState(false);
+  const [guide, setGuide] = useState<Guide | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,13 +28,16 @@ export function Helper({ role }: { role: Role }) {
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  // The invitation shows until the first time it is opened or closed.
   useEffect(() => {
-    try { setHint(!localStorage.getItem(SEEN)); } catch { /* storage unavailable */ }
+    try { setCalm(localStorage.getItem(CALM) === "1"); } catch { /* storage unavailable */ }
   }, []);
-  function seen() {
-    setHint(false);
-    try { localStorage.setItem(SEEN, "1"); } catch { /* storage unavailable */ }
+  function toggleCalm() {
+    setCalm(!calm);
+    try { localStorage.setItem(CALM, calm ? "0" : "1"); } catch { /* storage unavailable */ }
+  }
+  function show(topic: HelpTopic) {
+    close();
+    setGuide({ topic, key: Date.now() });
   }
 
   useEffect(() => {
@@ -75,6 +81,7 @@ export function Helper({ role }: { role: Role }) {
   );
 
   return (
+    <>
     <div className="helper" onKeyDown={(e) => { if (e.key === "Escape" && open) close(); }}>
       {open && (
         <section className="helper-box" id="helper" role="dialog" aria-label={`${MASCOT}, туслах робот`}>
@@ -87,9 +94,10 @@ export function Helper({ role }: { role: Role }) {
             <p className="bubble bot">Сайн байна уу? Намайг {MASCOT} гэдэг. Юуг яаж хийхийг надаас асуугаарай.</p>
             {lines.map((l, i) => "me" in l ? <p key={i} className="bubble me">{l.me}</p>
               : "err" in l ? <p key={i} className="bubble err">{l.err}</p>
-              : <Answer key={i} ids={l.ids} asked={before(lines, i)} onGo={() => { if (window.matchMedia("(max-width: 900px)").matches) setOpen(false); }} />)}
+              : <Answer key={i} ids={l.ids} asked={before(lines, i)} onGo={() => { if (window.matchMedia("(max-width: 900px)").matches) setOpen(false); }} onShow={show} />)}
             {busy && <p className="bubble bot" aria-label="Хайж байна">…</p>}
             {!busy && chips}
+            <button type="button" className="helper-calm" onClick={toggleCalm}>{calm ? `${MASCOT} хуудсаар зугаалж болно` : `${MASCOT} хуудсаар бүү зугаалаг`}</button>
           </div>
           <form onSubmit={ask}>
             <input ref={input} type="text" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Асуултаа бичнэ үү" aria-label="Асуултаа бичих" autoComplete="off" />
@@ -97,22 +105,18 @@ export function Helper({ role }: { role: Role }) {
           </form>
         </section>
       )}
-      {hint && !open && (
-        <p className="helper-hint">
-          <button type="button" onClick={() => { seen(); setOpen(true); }}>Тусламж хэрэгтэй юу?</button>
-          <button type="button" onClick={seen} aria-label="Санал болгохоо болих"><Icon name="close" size={16} /></button>
-        </p>
-      )}
-      <button ref={button} type="button" className="helper-open" onClick={() => { seen(); setOpen((v) => !v); }} aria-expanded={open} aria-controls="helper" aria-label={`${MASCOT}: тусламж`} title={`${MASCOT}: тусламж`}>
-        <Robot size={46} still={open} />
+      <button ref={button} type="button" className="helper-open" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="helper" aria-label={`${MASCOT}: тусламж`} title={`${MASCOT}: тусламж`}>
+        {out ? <Icon name="chat" size={30} /> : <Robot size={46} still={open} />}
       </button>
     </div>
+    <Roamer dock={button} chatOpen={open} calm={calm} guide={guide} onOut={setOut} onAsk={() => setOpen(true)} />
+    </>
   );
 }
 
 const before = (lines: Line[], i: number) => { const l = lines[i - 1]; return l && "me" in l ? l.me : ""; };
 
-function Answer({ ids, asked, onGo }: { ids: string[]; asked: string; onGo: () => void }) {
+function Answer({ ids, asked, onGo, onShow }: { ids: string[]; asked: string; onGo: () => void; onShow: (t: HelpTopic) => void }) {
   const topics = ids.flatMap((id) => HELP.find((t) => t.id === id) ?? []);
   if (!topics.length) {
     return <p className="bubble bot">Үүнд хариулж чадахгүй нь. Би зөвхөн Агент Про-г яаж ашиглахыг мэднэ. Доорхоос сонгох эсвэл өөрөөр асуугаад үзээрэй. Болохгүй бол админдаа хандаарай.</p>;
@@ -122,7 +126,12 @@ function Answer({ ids, asked, onGo }: { ids: string[]; asked: string; onGo: () =
       {t.ask !== asked && <strong>{t.ask}</strong>}
       <p>{t.text}</p>
       {t.steps && <ol>{t.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
-      {t.link && <Link className="pill go" href={t.link.href} onClick={onGo}>{t.link.label}</Link>}
+      {(t.link || t.show) && (
+        <div className="helper-acts">
+          {t.show && <button type="button" className="pill go" onClick={() => onShow(t)}>Надад заа</button>}
+          {t.link && <Link className={t.show ? "pill soft" : "pill go"} href={t.link.href} onClick={onGo}>{t.link.label}</Link>}
+        </div>
+      )}
     </div>
   ));
 }
