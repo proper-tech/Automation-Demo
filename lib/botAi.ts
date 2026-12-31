@@ -83,6 +83,11 @@ export async function resolveAgentAi(agentId: string): Promise<AiAccess | null> 
       return { provider: config.aiProvider, apiKey: key, model: config.aiModel || DEFAULT_MODEL[config.aiProvider], own: true };
     }
   }
+  return platformAi();
+}
+
+// The app's own key, for anything the service itself pays for. Null when it has none.
+export function platformAi(): AiAccess | null {
   const provider = pickProvider("");
   return provider && { provider, apiKey: platformKey(provider), model: platformModel(provider), own: false };
 }

@@ -10,7 +10,7 @@ export const MONTHLY_CREDITS = Number(process.env.AI_MONTHLY_CREDITS || 1000);
 // Ask the agent to confirm anything above this many credits.
 export const CONFIRM_ABOVE = 20;
 
-export type Feature = "describe" | "compare" | "enhance" | "chatbot" | "fill" | "message";
+export type Feature = "describe" | "compare" | "enhance" | "chatbot" | "fill" | "message" | "help";
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   describe: "AI тайлбар бичих",
@@ -19,6 +19,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   chatbot: "Чатбот хариулт",
   fill: "Зар бөглөх",
   message: "Үйлчлүүлэгчид бичих мессеж",
+  help: "Апп-ын тусламж",
 };
 
 export type UsageRow = {
