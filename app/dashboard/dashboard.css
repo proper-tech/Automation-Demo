@@ -1,5 +1,6 @@
 /* The agent's app: header, home, chatbot, Facebook, KPI and the short new-listing sheet.
-   Each main page has one colour band: green home, blue chatbot, yellow Facebook, navy KPI.
+   Each main page has one colour band: blue chatbot, yellow Facebook, navy KPI.
+   Home has a photo of the valley behind a sheet of clear glass instead.
    The band colours are the same in the light and dark theme; everything below them uses the theme's colours. */
 
 :root { --coral: #ff7a4d; --chat-pane: #eaf0ff; --chat-on: #cddbff; --chat-ink: #1b3a94; --person: #f1f4fb; --post: #fbf4de; }
@@ -70,7 +71,9 @@
 
 .screen-body { padding: 30px var(--side) 48px; }
 .band { padding: 32px var(--side); color: #fff; }
-.band.home { background: #075c41; }
+.band.home { overflow: hidden; padding-block: 28px; background: #33454f url("/home-valley.jpg") center / cover no-repeat; }
+.glass { padding: 28px 32px 32px; border: 1px solid rgba(255, 255, 255, .38); border-radius: 34px; background: linear-gradient(135deg, rgba(14, 28, 38, .5), rgba(14, 28, 38, .34)); -webkit-backdrop-filter: blur(5px) saturate(1.2); backdrop-filter: blur(5px) saturate(1.2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 18px 50px rgba(8, 18, 28, .35); }
+@media (prefers-reduced-transparency: reduce) { .glass { background: #22323c; } }
 .band.chat { background: #1d4ed8; }
 .band.fb { background: #ffc93c; color: #241c02; }
 .band.navy { background: #131c46; }
@@ -95,10 +98,11 @@
 
 /* ---- Home: the day as a picture ---- */
 .day-scroll { margin-top: 26px; border-radius: 26px; overflow-x: auto; scrollbar-width: none; }
-.day { position: relative; height: 222px; min-width: 1080px; border-radius: 26px; overflow: hidden; background: url("/skyline.svg") center bottom / 100% 100% no-repeat, linear-gradient(90deg, #0b1b3d 0%, #17336a 20%, #f0987c 31%, #a9dcf2 41%, #a9dcf2 64%, #f3b07f 76%, #1a2e62 90%); }
-.day-moon { position: absolute; left: 9%; top: 18px; }
-.day-sun { position: absolute; left: 70%; top: 24px; width: 58px; height: 58px; border-radius: 50%; background: #ffe08a; }
-.day-ahead { position: absolute; inset: 0 0 0 auto; background: rgba(7, 92, 65, .62); }
+/* The photo runs from night at the left to night at the right, so each hour has its own light. */
+.day { position: relative; aspect-ratio: 72 / 17; min-width: 1080px; border-radius: 26px; overflow: hidden; background: #17336a url("/home-city.jpg") center bottom / cover no-repeat; }
+.day-moon { position: absolute; left: 9%; top: 26px; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 36% 38%, #fffdf2 0 30%, #e9e4d2 62%, #cfc9b6); box-shadow: 0 0 18px 4px rgba(226, 232, 255, .3); }
+.day-sun { position: absolute; left: 70%; top: 24px; width: 38px; height: 38px; border-radius: 50%; background: #fffbe6; box-shadow: 0 0 22px 12px rgba(255, 236, 170, .85), 0 0 80px 40px rgba(255, 205, 120, .45); }
+.day-ahead { position: absolute; inset: 0 0 0 auto; background: rgba(12, 20, 34, .5); }
 .day-mark { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; margin-left: -22px; padding: 0; border: 3px solid #1d4ed8; background: #fff; color: #1d4ed8; border-radius: 14px; animation: pop .42s cubic-bezier(.3, 1.5, .6, 1); }
 .day-mark.post { border-color: #241c02; border-radius: 50%; background: #ffc93c; color: #241c02; }
 .day-mark[aria-pressed="true"] { z-index: 1; box-shadow: 0 0 0 4px #ff7a4d; }
@@ -108,7 +112,7 @@
 .day-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 30px; margin-top: 18px; font-size: 18px; font-weight: 500; }
 .day-legend span { display: flex; align-items: center; gap: 10px; }
 .day-legend .post { color: #ffd968; }
-.day-legend .pill { min-height: 48px; margin-left: auto; padding: 0 22px; background: #0c6f50; color: #fff; font-size: 17px; }
+.day-legend .pill { min-height: 48px; margin-left: auto; padding: 0 22px; background: rgba(255, 255, 255, .2); color: #fff; font-size: 17px; }
 
 .home-body { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px 48px; align-items: start; }
 .home-body aside { display: grid; gap: 14px; }
@@ -486,6 +490,8 @@ div.admin-side > .card { margin: 0; }
   .band-row p { font-size: 17px; }
   .speaks { flex-basis: 100%; gap: 14px; }
   .speaks .robot { width: 76px; height: 76px; }
+  .band.home { padding: 14px 12px; }
+  .glass { padding: 20px 16px; border-radius: 26px; }
   .band .bubble-say { min-height: 126px; padding: 12px 18px; font-size: 17px; }
   .screen-body { padding-block: 24px 32px; }
   .next-view { min-height: 260px; }

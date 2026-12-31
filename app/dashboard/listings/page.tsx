@@ -151,6 +151,11 @@ export default function ListingsPage() {
         </div>
       </header>
 
+      <div className="search page-search">
+        <Icon name="search" />
+        <input type="text" placeholder="Гарчиг, дүүрэг, хаягаар хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
+      </div>
+
       {justSaved && (
         <SavedCard
           id={justSaved.id}
@@ -181,10 +186,6 @@ export default function ListingsPage() {
           onChange={setSort}
           options={SORTS.map((o) => ({ value: o.key, label: o.label }))}
         />
-        <div className="search">
-          <Icon name="search" />
-          <input type="text" placeholder="Гарчиг, дүүрэг, хаягаар хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
-        </div>
       </div>
 
       {toast && <p className="toast">{toast}</p>}

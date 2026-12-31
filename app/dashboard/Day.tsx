@@ -72,41 +72,43 @@ export function Day({ data, name, botOn }: { data: DayData; name: string; botOn:
 
   return (
     <section className="band home">
-      <div className="band-row">
-        <h1>{total > 0 ? `Систем өнөөдөр таны оронд ${total} ажил хийлээ` : `${hello(now)}, ${name}`}</h1>
-        <div className="speaks">
-          <Robot size={104} />
-          <p className="bubble-say">
-            {current ? <><strong>{timeOf(current.at)}</strong>{current.text}</>
-              : total > 0 ? "Өнөөдөр юу хийснээ үзүүлье."
-              : botOn ? "Өнөөдөр хараахан хүн бичээгүй байна. Бичмэгц нь би хариулна."
-              : <>Чатботоо асаавал би таны оронд өдөр шөнөгүй хариулна. <Link href="/dashboard/bot">Чатбот руу очих</Link></>}
-          </p>
+      <div className="glass">
+        <div className="band-row">
+          <h1>{total > 0 ? `Систем өнөөдөр таны оронд ${total} ажил хийлээ` : `${hello(now)}, ${name}`}</h1>
+          <div className="speaks">
+            <Robot size={104} />
+            <p className="bubble-say">
+              {current ? <><strong>{timeOf(current.at)}</strong>{current.text}</>
+                : total > 0 ? "Өнөөдөр юу хийснээ үзүүлье."
+                : botOn ? "Өнөөдөр хараахан хүн бичээгүй байна. Бичмэгц нь би хариулна."
+                : <>Чатботоо асаавал би таны оронд өдөр шөнөгүй хариулна. <Link href="/dashboard/bot">Чатбот руу очих</Link></>}
+            </p>
+          </div>
         </div>
+        <div className="day-scroll" ref={scene}>
+          <div className="day">
+            <span className="day-moon" />
+            <span className="day-sun" />
+            <span className="day-ahead" style={{ left: `${(t / 24) * 100}%` }} />
+            {events.map((e, i) => e.hour <= t && (
+              <button
+                key={`${e.kind}${e.at}${i}`} type="button" className={`day-mark ${e.kind}`} aria-label={`${timeOf(e.at)} ${e.text}`}
+                aria-pressed={e === current} style={{ left: `${(e.hour / 24) * 100}%`, top: [14, 62, 108][i % 3] }} onClick={() => setPicked(i)}
+              >
+                <Icon name={e.kind === "chat" ? "chat" : "send"} size={20} />
+              </button>
+            ))}
+            <span className="day-now" style={{ left: `${(t / 24) * 100}%` }}><b className={t > 21 ? "flip" : ""}>{clock(t)}</b></span>
+          </div>
+        </div>
+        {total > 0 && (
+          <div className="day-legend">
+            <span><Icon name="chat" size={22} /> Чатбот {data.answers.length} удаа хариулсан</span>
+            <span className="post"><Icon name="send" size={22} /> {data.posts.length} зар Facebook-т гарсан</span>
+            <button type="button" className="pill" onClick={play}><Icon name="replay" size={20} /> Өдрийг дахин үзэх</button>
+          </div>
+        )}
       </div>
-      <div className="day-scroll" ref={scene}>
-        <div className="day">
-          <svg className="day-moon" width="70" height="70" viewBox="0 0 70 70" aria-hidden="true"><path d="M44 8a28 28 0 1 0 18 40A24 24 0 0 1 44 8z" fill="#fff1c2" /></svg>
-          <span className="day-sun" />
-          <span className="day-ahead" style={{ left: `${(t / 24) * 100}%` }} />
-          {events.map((e, i) => e.hour <= t && (
-            <button
-              key={`${e.kind}${e.at}${i}`} type="button" className={`day-mark ${e.kind}`} aria-label={`${timeOf(e.at)} ${e.text}`}
-              aria-pressed={e === current} style={{ left: `${(e.hour / 24) * 100}%`, top: [14, 62, 108][i % 3] }} onClick={() => setPicked(i)}
-            >
-              <Icon name={e.kind === "chat" ? "chat" : "send"} size={20} />
-            </button>
-          ))}
-          <span className="day-now" style={{ left: `${(t / 24) * 100}%` }}><b className={t > 21 ? "flip" : ""}>{clock(t)}</b></span>
-        </div>
-      </div>
-      {total > 0 && (
-        <div className="day-legend">
-          <span><Icon name="chat" size={22} /> Чатбот {data.answers.length} удаа хариулсан</span>
-          <span className="post"><Icon name="send" size={22} /> {data.posts.length} зар Facebook-т гарсан</span>
-          <button type="button" className="pill" onClick={play}><Icon name="replay" size={20} /> Өдрийг дахин үзэх</button>
-        </div>
-      )}
     </section>
   );
 }

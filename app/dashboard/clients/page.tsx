@@ -46,6 +46,11 @@ export default function ClientsPage() {
         </button>
       </header>
 
+      <div className="search page-search">
+        <Icon name="search" />
+        <input type="text" placeholder="Нэр, утас, дүүргээр хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
+      </div>
+
       <section className="pipeline">
         {STAGES.map((s) => (
           <button key={s} className={stage === s ? "pipe on" : "pipe"} onClick={() => setStage(stage === s ? "open" : s)}>
@@ -60,10 +65,6 @@ export default function ClientsPage() {
         <div className="tabs">
           <button className={stage === "open" ? "tab on" : "tab"} onClick={() => setStage("open")}>Идэвхтэй</button>
           <button className={stage === "all" ? "tab on" : "tab"} onClick={() => setStage("all")}>Бүгд</button>
-        </div>
-        <div className="search">
-          <Icon name="search" />
-          <input type="text" placeholder="Нэр, утас, дүүргээр хайх" value={q} onChange={(e) => setQ(e.target.value)} maxLength={LIMITS.search} />
         </div>
       </div>
 
