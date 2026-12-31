@@ -9,6 +9,7 @@ import { Icon, type IconName } from "./Icon";
 import { MotionConfig } from "motion/react";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { Helper } from "./Helper";
 import { Loading } from "./Loading";
 import { NewListing } from "./NewListing";
 import { SampleBar } from "./Samples";
@@ -173,6 +174,7 @@ export default function AppShell({ agent, asAgent, samples, children }: { agent:
           {!adminView && <ReminderWatcher />}
           {toAdminHome ? <Loading rows={2} narrow /> : children}
         </div>
+        <Helper role={agent.role} />
         {adding && <NewListing onClose={() => setAdding(false)} />}
       </div>
       </MotionConfig>
