@@ -436,6 +436,14 @@ div.admin-side > .card { margin: 0; }
 @keyframes ring { from { box-shadow: 0 0 0 0 rgba(255, 122, 77, .6); } to { box-shadow: 0 0 0 16px rgba(255, 122, 77, 0); } }
 
 /* ---- Tablets and small laptops ---- */
+/* Brokers have a sixth item in the menu, so it needs the compact form sooner. */
+@media (min-width: 901px) and (max-width: 1400px) {
+  .top-nav:has(a:nth-child(6)) a { padding: 0 11px; }
+}
+@media (min-width: 901px) and (max-width: 1000px) {
+  .top-nav:has(a:nth-child(6)) + .top-side .top-new { width: 52px; padding: 0; }
+  .top-nav:has(a:nth-child(6)) + .top-side .top-new span { display: none; }
+}
 @media (max-width: 1240px) {
   .shell { --side: 32px; }
   .top-nav a { padding: 0 15px; }
@@ -526,6 +534,7 @@ div.admin-side > .card { margin: 0; }
   .clients-table .call-label { display: inline; }
 }
 @media (max-width: 360px) {
+  .top-nav:has(a:nth-child(6)) a { padding: 0; font-size: 12px; }
   .job-acts .pill { padding-inline: 14px; }
   .topbar { gap: 4px; }
   .top-side { gap: 6px; }

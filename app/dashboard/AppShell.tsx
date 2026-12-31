@@ -41,9 +41,9 @@ const SECTIONS: { href: string; label: string }[][] = [
   ],
 ];
 // Brokers, and admins who belong to a branch (managedBranch in lib/session.ts). With samples loaded it shows a sample branch.
-// It takes the place of their own KPI in the bar, which moves to the menu under their name.
+// It stands beside their own KPI, which stays in the bar for everyone.
 const BRANCH: Item = { href: "/dashboard/branch", label: "Салбар", icon: "branch" };
-const BRANCH_NAV = NAV.map((n) => (n === KPI ? BRANCH : n));
+const BRANCH_NAV = [...NAV, BRANCH];
 const SETTINGS: Item = { href: "/dashboard/settings", label: "Тохиргоо", icon: "settings" };
 const ACTIVITY: Item = { href: "/dashboard/activity", label: "Сүүлийн үйлдлүүд", icon: "clock" };
 
@@ -120,7 +120,7 @@ export default function AppShell({ agent, asAgent, samples, children }: { agent:
 
   const active = (n: Item) => (n.exact ? path === n.href : [n.href, ...(n.also ?? [])].some((h) => path === h || path.startsWith(h + "/")));
   const nav = adminView ? ADMIN_NAV : seesBranch ? BRANCH_NAV : NAV;
-  const mine = adminView ? [SETTINGS] : [...(seesBranch ? [KPI] : []), ACTIVITY, SETTINGS];
+  const mine = adminView ? [SETTINGS] : [ACTIVITY, SETTINGS];
   const section = adminView ? undefined : SECTIONS.find((tabs) => tabs.some((t) => t.href === path));
   const link = (n: Item) => (
     <Link key={n.href} href={n.href} aria-current={active(n) ? "page" : undefined} onClick={() => setOpen(false)}>
