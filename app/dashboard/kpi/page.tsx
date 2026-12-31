@@ -10,6 +10,7 @@ import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { useLoad } from "../useLoad";
 import { still } from "../ui";
+import { Tower } from "./Tower";
 
 type Data = { months: KpiMonth[]; custom: boolean };
 const monthNo = (m: string) => Number(m.slice(5));
@@ -21,7 +22,7 @@ export default function KpiPage() {
   if (err) return <div className="page"><p className="note err-note">{err}</p></div>;
   if (!data) return <Loading rows={3} />;
   return (
-    <section className="screen band navy">
+    <section className="screen band navy city">
       <div className="kpi-tabs">
         <button type="button" aria-pressed={tab === "score"} onClick={() => setTab("score")}>Сарын оноо</button>
         <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>Статистик</button>
@@ -75,7 +76,7 @@ function Score({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   return (
     <>
       <div className="kpi-cols">
-        <div>
+        <div className="glass">
           <h1>{monthNo(m.month)}-р сарын оноо</h1>
           <p className="kpi-score" aria-label={`${m.score} оноо, 100-аас`}>{KPI.reduce((s, k) => s + lit(k.key), 0)}</p>
           <div className="kpi-months">
@@ -87,23 +88,14 @@ function Score({ data, reload }: { data: Data; reload: () => Promise<void> }) {
           </div>
           <div className="speaks"><Robot size={84} /><p className="bubble-say" aria-live="polite">{tip}</p></div>
         </div>
-        <div className="house">
-          <svg viewBox="0 0 300 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 46 150 4 300 46z" fill="#ff7a4d" /></svg>
-          {KPI.map((k) => {
-            const v = m.parts[k.key];
-            const on = lit(k.key);
-            return (
-              <button key={k.key} type="button" className={part && part !== k.key ? "floor dim" : "floor"} aria-pressed={part === k.key} onClick={() => setPart(part === k.key ? null : k.key)}>
-                <span className="windows" aria-hidden="true">{Array.from({ length: k.max }, (_, i) => <i key={i} className={i < on ? "on" : ""} />)}</span>
-                <span>
-                  <strong>{k.label}, {on}/{k.max}{on === k.max && <i className="full"><Icon name="check" size={18} /></i>}</strong>
-                  <small>{show(k.key, v.value)} / {show(k.key, v.target)}</small>
-                </span>
-              </button>
-            );
-          })}
-          <span className="ground" />
-        </div>
+        <Tower lit={lit} full={m.score === 100 && p === 1} part={part} onPick={(k) => setPart(part === k ? null : k)}>
+          {(k) => (
+            <>
+              <strong>{k.label}, {lit(k.key)}/{k.max}{lit(k.key) === k.max && <i className="full"><Icon name="check" size={18} /></i>}</strong>
+              <small>{show(k.key, m.parts[k.key].value)} / {show(k.key, m.parts[k.key].target)}</small>
+            </>
+          )}
+        </Tower>
       </div>
       <div className="kpi-foot">
         <button type="button" className="pill" onClick={() => setEditing(true)}><Icon name="edit" size={20} /> Зорилтоо өөрчлөх</button>
@@ -177,7 +169,7 @@ function Stats({ months }: { months: KpiMonth[] }) {
   const sources = months[bar].sources;
 
   return (
-    <>
+    <div className="glass kpi-stats">
       <h1 className="kpi-title">{q.label}, 6 сараар</h1>
       <p className="kpi-line" aria-live="polite">
         {monthNo(months[bar].month)}-р сар: {text(values[bar])}
@@ -198,6 +190,6 @@ function Stats({ months }: { months: KpiMonth[] }) {
         <div className="source-bar">{sources.map((s) => <span key={s.name} style={{ flexGrow: s.count }}>{s.name} {s.count}</span>)}</div>
       ) : <p className="kpi-line">Энэ сард бүртгэсэн үйлчлүүлэгч алга.</p>}
       <p className="kpi-foot"><Link className="pill" href="/dashboard/stats">Улирлын дэлгэрэнгүй тайлан</Link></p>
-    </>
+    </div>
   );
 }
